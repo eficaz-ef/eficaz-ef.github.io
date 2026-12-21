@@ -119,9 +119,12 @@ window.EF = (function () {
   }
   /* banco de retos inicial (Primaria o Secundaria) */
   function seedRetos(s, esp) {
-    const L = ((esp || ESP) === "sec" ? window.EF_RETOS_SEC : window.EF_RETOS_PRI) || [];
-    s.retos = L.map(r => ({ id: uid(), title: r[0], cat: r[1], lvl: r[2], cursos: r[3], desc: r[4], crit: r[5] || "", own: false }));
+    const sec = (esp || ESP) === "sec";
+    const L = ((sec ? window.EF_RETOS_SEC : window.EF_RETOS_PRI) || []).concat((sec ? window.EF_RETOS_SEC2 : window.EF_RETOS_PRI2) || []);
+    s.retos = L.map(retoOf);
+    s.retosV = 2;
   }
+  const retoOf = r => ({ id: uid(), title: r[0], cat: r[1], lvl: r[2], cursos: r[3], desc: r[4], crit: r[5] || "", own: false });
   EF.seedRetos = seedRetos;
   function load() {
     let s = null;
@@ -137,6 +140,12 @@ window.EF = (function () {
       s.bankV = 2;
     }
     if (!Array.isArray(s.retos) || (!s.retos.length && !s.retosSeeded)) { seedRetos(s, ESP); s.retosSeeded = true; }
+    /* banco de retos v2: se añaden los retos nuevos (por título) sin tocar los del usuario */
+    if (Array.isArray(s.retos) && (s.retosV || 1) < 2) {
+      const have = new Set(s.retos.map(r => String(r.title).toLowerCase()));
+      ((ESP === "sec" ? window.EF_RETOS_SEC2 : window.EF_RETOS_PRI2) || []).forEach(r => { if (!have.has(r[0].toLowerCase())) s.retos.push(retoOf(r)); });
+      s.retosV = 2;
+    }
     const f = fresh();
     for (const k of Object.keys(f)) if (s[k] == null) s[k] = f[k];
     for (const k of Object.keys(f.settings)) if (s.settings[k] == null) s.settings[k] = f.settings[k];

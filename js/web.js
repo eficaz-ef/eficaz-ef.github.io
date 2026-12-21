@@ -30,6 +30,32 @@
   /* al elegir un apartado del menú flotante, se cierra */
   side.addEventListener("click", e => { if (e.target.closest(".side-fly button")) { const f = e.target.closest(".side-it"); f.classList.add("shut"); setTimeout(() => f.classList.remove("shut"), 400); } });
 
+  /* ---------- filas con desplazamiento horizontal: rueda del ratón y arrastrar ---------- */
+  const hScroller = el => { for (let n = el; n && n !== document.body; n = n.parentElement) { if (n.scrollWidth > n.clientWidth + 2) { const o = getComputedStyle(n).overflowX; if (o === "auto" || o === "scroll") return n; } } return null; };
+  document.addEventListener("wheel", e => {
+    if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    const n = hScroller(e.target); if (!n || n.scrollHeight > n.clientHeight + 2) return;
+    const max = n.scrollWidth - n.clientWidth;
+    if ((e.deltaY < 0 && n.scrollLeft <= 0) || (e.deltaY > 0 && n.scrollLeft >= max - 1)) return; /* en el borde, deja bajar la página */
+    n.scrollLeft += e.deltaY; e.preventDefault();
+  }, { passive: false });
+  let drag = null;
+  document.addEventListener("pointerdown", e => {
+    if (e.pointerType !== "mouse" || e.button !== 0 || e.target.closest("input,textarea,select,canvas,.pz-board")) return;
+    const n = hScroller(e.target); if (!n) return;
+    drag = { n, x: e.clientX, left: n.scrollLeft, moved: false };
+  });
+  document.addEventListener("pointermove", e => {
+    if (!drag) return; const dx = e.clientX - drag.x;
+    if (!drag.moved && Math.abs(dx) < 6) return;
+    drag.moved = true; drag.n.classList.add("hscroll-drag", "dragging"); drag.n.scrollLeft = drag.left - dx;
+  });
+  document.addEventListener("pointerup", () => {
+    if (!drag) return; const d = drag; drag = null; d.n.classList.remove("dragging");
+    if (d.moved) { const stop = ev => { ev.stopPropagation(); ev.preventDefault(); }; document.addEventListener("click", stop, { capture: true, once: true }); setTimeout(() => document.removeEventListener("click", stop, true), 50); }
+  });
+  document.addEventListener("mouseover", e => { const n = hScroller(e.target); if (n) n.classList.add("hscroll-drag"); });
+
   /* ---------- portada ---------- */
   const LANES = [
     ["agenda", "Agenda", "var(--azul)", "Planifica el curso entero",

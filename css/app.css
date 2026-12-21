@@ -889,3 +889,20 @@ body.ld-on { overflow: hidden; }
   .ld-calle ul { grid-template-columns: 1fr; }
   .ld-sync { grid-template-columns: 1fr; }
 }
+/* selector de juegos con filtros (2.5) */
+.pk-parts { margin: 10px 0 4px; }
+.pk-f { margin: 6px 0 2px; border: 1px solid var(--borde); border-radius: 12px; padding: 0 12px; background: var(--blanco); }
+.pk-f summary { cursor: pointer; padding: 10px 0; font-family: var(--cond); font-weight: 700; font-size: 17px; color: var(--tinta); }
+.pk-f[open] { padding-bottom: 12px; }
+.pk-f .grid2 { gap: 0 10px; }
+.pk-n { margin: 8px 0 4px; }
+#pick-list li { gap: 10px; }
+.pk-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.pk-none { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 4px; color: var(--tinta-2); }
+/* web: las filas de pestañas y filtros se reparten en varias líneas en vez de quedar ocultas a la derecha (2.5) */
+@media (min-width: 700px) { body.web .subnav, body.web .pd-tabs { flex-wrap: wrap; overflow-x: visible; row-gap: 2px; } }
+body.web .hscroll-drag { cursor: grab; } body.web .hscroll-drag.dragging { cursor: grabbing; user-select: none; }
+/* títulos de sección largos: si no caben junto a los botones, pasan a su propia línea (2.5) */
+.head > h2 { flex: 1 1 auto; min-width: min(100%, max-content); }
+.bulk .btn.pri { background: #fff; color: var(--verde-osc, #15603D); border-color: #fff; }
+.bulk .btn.pri svg { color: var(--verde); }

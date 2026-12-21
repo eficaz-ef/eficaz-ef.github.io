@@ -3,9 +3,18 @@
 (function () {
   "use strict";
   window.EF = window.EF || {};
-  EF.VERSION = "2.4";
-  EF.BUILD = 16;
+  EF.VERSION = "2.5";
+  EF.BUILD = 17;
   EF.CHANGELOG = [
+    {
+      build: 17, version: "2.5", date: "2026-12-21", title: "Más retos y filtros al elegir juegos",
+      items: [
+        ["clip", "Más retos", "40 retos nuevos en Primaria y otros 40 en Secundaria, que se añaden a tu banco sin tocar los tuyos."],
+        ["juegos", "Contenido «Deportes»", "En el banco de juegos puedes filtrar por cada deporte: fútbol, baloncesto, voleibol, bádminton, hockey, ultimate, kin-ball y muchos más. El antiguo «Deportes y predeportivos» pasa a llamarse «Modalidades deportivas»."],
+        ["list", "Filtros al añadir juegos", "Al añadir un juego a una sesión o a una SdA puedes filtrar por parte de la sesión, curso, espacio, contenido, aspecto, intensidad, agrupamiento y material."],
+        ["sparkle", "Arreglos visuales", "El título de las SdAs se ve bien en el móvil, el botón «Crear ficha» de los retos ya se ve y en la web puedes ver todas las pestañas y filtros sin que queden ocultos."]
+      ]
+    },
     {
       build: 16, version: "2.4", date: "2026-12-20", title: "Material con cantidades y EFicaz en el ordenador",
       items: [

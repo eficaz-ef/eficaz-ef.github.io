@@ -138,16 +138,65 @@
     if (d.for === "ses") sesRead();
     U.pickFor = d.for; U.pickExtra = d.i;
     U.pickBack = d.for === "ses" ? sesSheet : null;
-    pickSheet("");
+    /* curso por defecto: el de la clase de la sesión o el de la SdA */
+    const c = d.for === "ses" ? EF.cls(U.ses.data.classId) : null, a = d.for === "sda" ? EF.sda(U.sdaId) : null;
+    const cur = (c && c.curso) || (a && a.curso) || "";
+    if (!U.pk || U.pk.cursoFrom !== cur) U.pk = { part: "", cont: "", asp: "", curso: cur ? String(cur) : "", esp: "", int: "", org: "", sinMat: false, cursoFrom: cur };
+    U.pkQ = "";
+    pickSheet();
   };
-  function pickSheet(q) {
-    const qq = q.toLowerCase();
-    const list = S().games.filter(g => !qq || (g.name + " " + g.cat + " " + g.mat).toLowerCase().includes(qq)).sort((a, b) => a.name.localeCompare(b.name, "es")).slice(0, 80);
-    const rests = U.pickFor === "ses" || U.pickFor === "sda" ? `<div class="pick-rest"><b>☕ Descanso entre juegos</b><div class="chips">${[0.5, 1, 2, 3].map(m => `<button class="chip" data-act="pickRest" data-v="${m}">${EF.restLabel(m)}</button>`).join("")}</div></div>` : "";
-    EF.sheet("Elegir juego", `${rests}<input class="in" id="pick-q" placeholder="Buscar por nombre, tipo o material" value="${h(q)}" data-in="pickQ" autofocus>
-      <ul class="list" id="pick-list" style="margin-top:8px">${list.map(g => `<li class="tap" data-act="pickOk" data-id="${g.id}"><div class="grow"><div class="t">${h(g.name)}</div><div class="s">${h(g.cat)} · ${g.dur} min · ${h(g.esp)}</div></div>${I("plus")}</li>`).join("")}</ul>`, [], { onClose: null });
+  const PARTS = [["", "Todos"], ["cal", "Calentamiento"], ["main", "Parte principal"], ["calma", "Vuelta a la calma"]];
+  const pkActive = F => ["cont", "asp", "esp", "int", "org"].filter(k => F[k]).length + (F.sinMat ? 1 : 0);
+  function pickList() {
+    const G = EF.gFilt, F = U.pk, qq = (U.pkQ || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const nq = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const L = S().games.filter(g =>
+      (!qq || nq(g.name + " " + g.cat + " " + (g.mat || "") + " " + (g.desc || "")).includes(qq)) &&
+      (!F.part || (F.part === "cal" ? g.cat === "Calentamiento" : F.part === "calma" ? g.cat === "Vuelta a la calma" : g.cat !== "Calentamiento" && g.cat !== "Vuelta a la calma")) &&
+      G.fitsCurso(g, F.curso) && G.fitsEsp(g, F.esp) && G.fitsInfo(g, F)).sort((a, b) => a.name.localeCompare(b.name, "es"));
+    return L;
   }
-  A.pickQ = (d, el) => { const v = el.value; pickSheet(v); const i = document.getElementById("pick-q"); i.focus(); i.setSelectionRange(v.length, v.length); };
+  function pickItems(L) {
+    const G = EF.gFilt;
+    return L.length ? L.slice(0, 120).map(g => `<li class="tap" data-act="pickOk" data-id="${g.id}"><span class="pk-dot" style="background:${G.CATCOL(g.cat)}"></span><div class="grow"><div class="t">${h(g.name)}</div><div class="s">${h(g.cat)} · ${g.dur} min · ${h((G.ESP.find(e => e[0] === g.esp) || ["", g.esp])[1])}${g.mat ? " · " + h(g.mat) : ""}</div></div>${I("plus")}</li>`).join("")
+      : `<li class="pk-none">No hay juegos con estos filtros. <button class="btn sm" data-act="pkReset">Quitar filtros</button></li>`;
+  }
+  function pickSheet() {
+    const G = EF.gFilt, F = U.pk, L = pickList(), nAct = pkActive(F);
+    const rests = U.pickFor === "ses" || U.pickFor === "sda" ? `<div class="pick-rest"><b>☕ Descanso entre juegos</b><div class="chips">${[0.5, 1, 2, 3].map(m => `<button class="chip" data-act="pickRest" data-v="${m}">${EF.restLabel(m)}</button>`).join("")}</div></div>` : "";
+    EF.sheet("Elegir juego", `${rests}<input class="in" id="pick-q" placeholder="Buscar por nombre, descripción o material" value="${h(U.pkQ || "")}" data-in="pickQ" autofocus>
+      <div class="chips pk-parts" role="group" aria-label="Parte de la sesión">${PARTS.map(p => `<button class="chip" aria-pressed="${F.part === p[0]}" data-act="pkPart" data-v="${p[0]}">${p[1]}</button>`).join("")}</div>
+      <details class="pk-f" ${U.pkOpen || pkActive(F) ? "open" : ""} ontoggle="EF.ui && (EF.ui.pkOpen=this.open)"><summary>Filtros <span class="tag" id="pick-fn" ${nAct ? "" : "hidden"}>${nAct}</span></summary>
+        <div class="grid2">
+          <label class="f"><span>Curso</span><select class="in" data-ch="pkF" data-k="curso"><option value="">Todos</option>${EF.cursoOpts(F.curso ? +F.curso : -1)}</select></label>
+          <label class="f"><span>Espacio</span><select class="in" data-ch="pkF" data-k="esp"><option value="">Cualquiera</option>${[["patio", "Patio"], ["interior", "Interior (gimnasio o aula)"], ["aula", "Aula"]].map(e => `<option value="${e[0]}" ${F.esp === e[0] ? "selected" : ""}>${e[1]}</option>`).join("")}</select></label>
+          <label class="f"><span>Contenido</span><select class="in" data-ch="pkF" data-k="cont">${G.contOpts(F.cont)}</select></label>
+          <label class="f"><span>Aspecto</span><select class="in" data-ch="pkF" data-k="asp" ${F.cont ? "" : "disabled"}>${F.cont ? G.aspOpts(F.cont, F.asp) : `<option value="">Elige antes un contenido</option>`}</select></label>
+          <label class="f"><span>Intensidad</span><select class="in" data-ch="pkF" data-k="int">${G.intOpts(F.int)}</select></label>
+          <label class="f"><span>Agrupamiento</span><select class="in" data-ch="pkF" data-k="org">${G.orgOpts(F.org)}</select></label>
+        </div>
+        <label class="check"><input type="checkbox" data-ch="pkF" data-k="sinMat" ${F.sinMat ? "checked" : ""}> Solo juegos sin material</label>
+        ${nAct || F.part ? `<button class="btn sm ghost" data-act="pkReset" style="margin-top:8px">Quitar filtros</button>` : ""}
+      </details>
+      <p class="xs mut pk-n" id="pick-n">${L.length} juego${L.length === 1 ? "" : "s"}${L.length > 120 ? " (se muestran 120: afina la búsqueda)" : ""}</p>
+      <ul class="list" id="pick-list">${pickItems(L)}</ul>`, [], { onClose: null });
+  }
+  function pickRefresh() {
+    const L = pickList(), ul = document.getElementById("pick-list"), n = document.getElementById("pick-n");
+    if (ul) ul.innerHTML = pickItems(L);
+    const fn = document.getElementById("pick-fn"), na = pkActive(U.pk); if (fn) { fn.textContent = na; fn.hidden = !na; }
+    if (n) n.textContent = `${L.length} juego${L.length === 1 ? "" : "s"}${L.length > 120 ? " (se muestran 120: afina la búsqueda)" : ""}`;
+  }
+  A.pickQ = (d, el) => { U.pkQ = el.value; pickRefresh(); };
+  A.pkPart = d => { U.pk.part = d.v; document.querySelectorAll(".pk-parts .chip").forEach(c => c.setAttribute("aria-pressed", c.dataset.v === d.v)); pickRefresh(); };
+  A.pkF = (d, el) => {
+    const F = U.pk; F[d.k] = el.type === "checkbox" ? el.checked : el.value;
+    if (d.k === "cont") F.asp = "";
+    U.pkOpen = true;
+    if (d.k === "cont" || (pkActive(F) <= 1)) { const q = () => document.querySelector("#sheet .sheet-body") || document.querySelector("#sheet .sheet"), sc = q(), top = sc ? sc.scrollTop : 0; pickSheet(); const s2 = q(); if (s2) s2.scrollTop = top; }
+    else pickRefresh();
+  };
+  A.pkReset = () => { const c = U.pk.cursoFrom; U.pk = { part: "", cont: "", asp: "", curso: c ? String(c) : "", esp: "", int: "", org: "", sinMat: false, cursoFrom: c }; pickSheet(); };
   A.pickRest = d => {
     const id = "rest:" + d.v;
     if (U.pickFor === "ses") { U.ses.data.games.push(id); sesSheet(); return; }

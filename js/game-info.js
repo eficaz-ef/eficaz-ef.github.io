@@ -25,7 +25,29 @@
       ["espacio", "Percepción espacial", /espacio|ojos (cerrados|tapados)|vend|ciega|distancia|orientar|mide|medir|mapa|plano|cuadricula/],
       ["ritmo", "Ritmo y tiempo", /ritmo|music|tiempos|compas|cancion|palmada/],
       ["esquema", "Esquema corporal", /partes del cuerpo|postura|espejo|sombra|imita|con el cuerpo|figuras/]]],
-    ["dep", "Deportes y predeportivos", "#2457A6", [
+    ["depo", "Deportes", "#0B6E99", [
+      ["futbol", "Fútbol y fútbol sala", /futbol|futbito|\bchut/],
+      ["baloncesto", "Baloncesto", /baloncesto|basket|canasta|encest/],
+      ["balonmano", "Balonmano", /balonmano/],
+      ["voleibol", "Voleibol", /voley|voleibol|balonvolea/],
+      ["badminton", "Bádminton", /badminton|volante/],
+      ["raqueta", "Tenis, pádel y palas", /tenis|padel|pickleball|raqueta|\bpalas?\b|frontenis|fronton|pelota vasca/],
+      ["hockey", "Hockey y floorball", /hockey|floorball|unihockey|\bstick/],
+      ["rugby", "Rugby", /rugby/],
+      ["beisbol", "Béisbol y deportes de bate", /beisbol|softbol|\bbate\b|brile|kickball|cricket/],
+      ["atletismo", "Atletismo", /atletismo|vallas|jabalina|salto de longitud|lanzamiento de peso|velocidad en pista/],
+      ["ultimate", "Ultimate (disco volador)", /ultimate|frisbee|disco volador/],
+      ["korfbal", "Korfbal", /korfbal|balonkorf/],
+      ["kinball", "Kin-ball", /kin-?ball/],
+      ["colpbol", "Colpbol", /colpbol/],
+      ["tchoukball", "Tchoukball", /tchoukball/],
+      ["datchball", "Datchball", /datchball/],
+      ["indiaca", "Indiaca", /indiaca/],
+      ["precision", "Boccia, petanca y bolos", /boccia|petanca|\bbolos\b/],
+      ["ringo", "Ringo", /ringo/],
+      ["roundnet", "Roundnet", /roundnet/],
+      ["pinfuvote", "Pinfuvote", /pinfuvote/]]],
+    ["dep", "Modalidades deportivas", "#2457A6", [
       ["invasion", "Invasión", /^$/], ["cancha", "Cancha dividida", /^$/], ["red", "Red y muro", /^$/], ["bate", "Campo y bate", /^$/], ["diana", "Blanco y diana", /^$/], ["alternativo", "Deportes alternativos", /^$/]]],
     ["trad", "Juegos tradicionales", "#8A6410", [["trad", "Populares y tradicionales", /^$/]]],
     ["expr", "Expresión corporal", "#B5487A", [
@@ -47,6 +69,7 @@
       ["memoria", "Memoria", /memory|memor|recordar|secuencia|copiar|modelo|rubik/],
       ["estrategia", "Estrategia", /estrategia|tres en raya|mastermind|torre|tablero|oca|kahoot|bingo/]]]
   ];
+  const DEPO = CONT.findIndex(c => c[0] === "depo");
   const DEP_CAT = { "Invasión": "invasion", "Cancha dividida": "cancha", "Red y muro": "red", "Campo y bate": "bate", "Blanco y diana": "diana", "Alternativo": "alternativo" };
   const ORG = [["individual", "Individual"], ["parejas", "Parejas"], ["grupos", "Pequeños grupos"], ["equipos", "Equipos"], ["gran", "Gran grupo"]];
 
@@ -59,6 +82,7 @@
     CONT.forEach(([k, , , A]) => A.forEach(([ak, , re]) => { if (re.source !== "^$" && re.test(t)) { asp.add(ak); } }));
     // reglas de bloque
     if (DEP_CAT[cat]) { cont.add("dep"); asp.add(DEP_CAT[cat]); }
+    if (CONT[DEPO][3].some(a => asp.has(a[0]))) cont.add("depo");
     if (cat === "Juegos tradicionales" || has(/tradicional|popular|pañuelo|panuelo|rayuela|soga|chocolate ingles|pollito ingles|zapatilla por detras|escondite|gallinita|petanca|tula|cuatro esquinas|4 esquinas|tulipan|comba/)) { cont.add("trad"); asp.add("trad"); }
     if (cat === "Expresión corporal" || has(/baila|danza|coreograf|mimo|mimica|dramat|acrosport|represent/)) cont.add("expr");
     if (cat === "Condición física") { cont.add("cf"); asp.add("resistencia"); }

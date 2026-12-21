@@ -16,6 +16,7 @@
   const aspOpts = (cont, v) => `<option value="">Cualquiera</option>` + EF.aspOf(cont).map(a => `<option value="${a[0]}" ${v === a[0] ? "selected" : ""}>${h(a[1])}</option>`).join("");
   const orgOpts = v => `<option value="">Cualquiera</option>` + EF.ORG.map(o => `<option value="${o[0]}" ${v === o[0] ? "selected" : ""}>${o[1]}</option>`).join("");
   const intOpts = v => `<option value="">Cualquiera</option>` + Object.keys(INT).map(k => `<option value="${k}" ${v === k ? "selected" : ""}>${INT[k]}</option>`).join("");
+  EF.gFilt = { fitsEsp, fitsInfo, fitsCurso, contOpts, aspOpts, orgOpts, intOpts, ESP, CATCOL };
 
   /* ---------- generador de sesiones ---------- */
   const ORGRANK = { individual: 0, parejas: 1, grupos: 2, equipos: 3, gran: 4 };
