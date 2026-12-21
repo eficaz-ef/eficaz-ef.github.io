@@ -25,7 +25,53 @@
   /* material sugerido a partir de los juegos de las sesiones (y del inventario) */
   const splitMat = s => String(s || "").split(/,| y | o |\//).map(t => t.trim().replace(/^\d+\s+/, "")).filter(t => t.length > 2).map(cap);
   EF.sdaSesMat = s => [...new Set((s.games || []).map(id => EF.game(id)).filter(Boolean).flatMap(g => splitMat(g.mat)))];
-  EF.sdaMatSug = a => { const have = new Set(X(a).mat.map(m => m.toLowerCase())); return [...new Set(a.sessions.flatMap(EF.sdaSesMat))].filter(m => !have.has(m.toLowerCase())); };
+  EF.sdaMatSug = a => { const have = new Set(X(a).mat.map(m => EF.matParse(m).key)); return [...new Set(a.sessions.flatMap(EF.sdaSesMat))].filter(m => !have.has(EF.matParse(m).key)); };
+
+  /* ---------- material con cantidades (SdAs y programaciones) ----------
+     Cada material es un texto «20 conos»; la cantidad es opcional. */
+  const low1 = t => t.length > 1 && t[1] === t[1].toLowerCase() ? t.charAt(0).toLowerCase() + t.slice(1) : t;
+  EF.matParse = t => { t = String(t || "").trim(); const m = /^(\d+)\s*(?:x|×|uds?\.?|unidades)?\s+(.+)$/i.exec(t); const name = m ? m[2].trim() : t; return { n: m ? +m[1] : 0, name: cap(name), key: name.toLowerCase().replace(/s$/, "") }; };
+  EF.matFmt = (n, name) => { name = String(name || "").trim(); return n > 0 ? `${n} ${low1(name)}` : cap(name); };
+  const invOf = key => (S().material || []).find(m => m.name && EF.matParse(m.name).key === key);
+  const matList = ctx => {
+    if (ctx === "prog") { const p = (S().progs || []).find(x => x.id === U.progId); if (!p) return null; if (!Array.isArray(p.mat)) p.mat = []; return p.mat; }
+    const a = cur(); return a ? X(a).mat : null;
+  };
+  const matPut = (ctx, fn) => { const L = matList(ctx); if (!L) return; fn(L); EF.save(); EF.rerender(); };
+  const matUpsert = (L, n, name) => { const k = EF.matParse(name).key, i = L.findIndex(m => EF.matParse(m).key === k), v = EF.matFmt(n, name); if (i >= 0) L[i] = v; else L.push(v); };
+  /* bloque reutilizable: lista + añadir + inventario (+ sugerencias opcionales) */
+  EF.matBlock = (ctx, L, sug, sugTxt) => {
+    const have = new Set(L.map(m => EF.matParse(m).key));
+    const inv = (S().material || []).filter(m => m.name && !have.has(EF.matParse(m.name).key));
+    return `${L.length ? `<div class="chips mt-list">${L.map((m, i) => { const q = EF.matParse(m); return `<button class="chip on-mat" data-act="matEdit" data-ctx="${ctx}" data-i="${i}" title="Cambiar cantidad o quitar">${q.n ? `<b>${q.n}</b> ` : ""}${h(q.n ? low1(q.name) : q.name)} <span aria-hidden="true">✎</span></button>`; }).join("")}</div>`
+        : `<p class="mut sm">Aún no hay material. Añádelo a mano${inv.length ? ", desde tu inventario" : ""}${sug && sug.length ? " o desde las sugerencias" : ""}.</p>`}
+      <div class="mt-add"><input class="in mt-n" type="number" min="1" inputmode="numeric" id="mt-n-${ctx}" placeholder="Nº" aria-label="Cantidad">
+        <input class="in grow" id="mt-t-${ctx}" list="mt-dl" placeholder="Ej.: conos" enterkeyhint="done" aria-label="Material">
+        <button class="btn sm" data-act="matAdd" data-ctx="${ctx}">${I("plus")}Añadir</button></div>
+      <datalist id="mt-dl">${(S().material || []).map(m => `<option value="${h(m.name)}">`).join("")}</datalist>
+      ${inv.length ? `<p class="xs mut" style="margin:12px 0 4px">De tu inventario (toca para elegir cuántos):</p><div class="chips">${inv.map(m => `<button class="chip sug" data-act="matInv" data-ctx="${ctx}" data-id="${m.id}">+ ${h(m.name)} <small>· ${m.qty}</small></button>`).join("")}</div>` : ""}
+      ${sug && sug.length ? `<p class="xs mut" style="margin:12px 0 4px">${sugTxt}</p><div class="chips">${sug.map(m => `<button class="chip sug" data-act="matSug" data-ctx="${ctx}" data-v="${h(m)}">+ ${h(EF.matParse(m).n ? m : EF.matParse(m).name)}</button>`).join("")}${sug.length > 1 ? `<button class="chip" data-act="matSugAll" data-ctx="${ctx}">Añadir todo</button>` : ""}</div>` : ""}`;
+  };
+  A.matAdd = d => {
+    const t = EF.fieldVal("mt-t-" + d.ctx).trim(); if (!t) { EF.toast("Escribe el material"); return; }
+    const n = +EF.fieldVal("mt-n-" + d.ctx) || 0;
+    matPut(d.ctx, L => t.split(",").map(x => x.trim()).filter(Boolean).forEach((x, i) => { const q = EF.matParse(x); matUpsert(L, i === 0 && n ? n : q.n, q.name); }));
+  };
+  A.matSug = d => matPut(d.ctx, L => { const q = EF.matParse(d.v); matUpsert(L, q.n, q.name); });
+  A.matSugAll = d => matPut(d.ctx, L => { (U.matSug || []).forEach(v => { const q = EF.matParse(v); matUpsert(L, q.n, q.name); }); });
+  function matSheet(ctx, i, name, n, hint) {
+    U.matEd = { ctx, i };
+    EF.sheet(i >= 0 ? "Editar material" : "Añadir " + low1(name), `<div class="grid2 mt-grid"><label class="f"><span>Cantidad</span><input class="in" type="number" min="0" inputmode="numeric" id="mt-en" value="${n || ""}" placeholder="Sin indicar" autofocus></label>
+      <label class="f"><span>Material</span><input class="in" id="mt-et" value="${h(name)}" list="mt-dl2"></label></div><datalist id="mt-dl2">${(S().material || []).map(m => `<option value="${h(m.name)}">`).join("")}</datalist>
+      ${hint ? `<p class="xs mut">${hint}</p>` : ""}`,
+      [i >= 0 ? { label: "Quitar", act: "matDel", cls: "dan" } : { label: "Cancelar", act: "closeSheet" }, { label: i >= 0 ? "Guardar" : "Añadir", act: "matEdOk", cls: "pri" }]);
+  }
+  const invHint = q => { const m = invOf(EF.matParse(q).key); return m ? `En tu inventario hay ${m.qty}${m.state && m.state !== "bien" ? ` (estado: ${m.state === "mal" ? "mal / reponer" : m.state})` : ""}.` : ""; };
+  A.matEdit = d => { const L = matList(d.ctx); if (!L) return; const q = EF.matParse(L[+d.i]); matSheet(d.ctx, +d.i, q.name, q.n, invHint(q.name)); };
+  A.matInv = d => { const m = (S().material || []).find(x => x.id === d.id); if (!m) return; matSheet(d.ctx, -1, m.name, m.qty, invHint(m.name)); };
+  A.matEdOk = () => { const e = U.matEd, t = EF.fieldVal("mt-et").trim(); if (!t) { EF.toast("Escribe el material"); return; } const n = Math.max(0, +EF.fieldVal("mt-en") || 0); EF.closeSheet(); matPut(e.ctx, L => { if (e.i >= 0) { L.splice(e.i, 1); const k = EF.matParse(t).key, j = L.findIndex(m => EF.matParse(m).key === k); const v = EF.matFmt(n, t); if (j >= 0) L[j] = v; else L.splice(e.i, 0, v); } else matUpsert(L, n, t); }); };
+  A.matDel = () => { const e = U.matEd; EF.closeSheet(); matPut(e.ctx, L => L.splice(e.i, 1)); };
+  document.addEventListener("keydown", e => { const m = /^mt-[tn]-(\w+)$/.exec(e.target.id || ""); if (e.key === "Enter" && m) { e.preventDefault(); A.matAdd({ ctx: m[1] }); } });
 
   const togg = (L, v) => L.includes(v) ? L.filter(x => x !== v) : L.concat(v);
   const chipT = (L, sel, act) => `<div class="chips">${L.map(o => `<button class="chip" data-act="${act}" data-v="${o[0]}" aria-pressed="${sel.includes(o[0])}">${h(o[1])}</button>`).join("")}</div>`;
@@ -33,13 +79,10 @@
 
   /* ---------- bloques que se añaden a la ficha de la SdA ---------- */
   EF.sdaExtraHtml = a => {
-    const x = X(a), sug = EF.sdaMatSug(a), inv = (S().material || []).map(m => m.name).filter(n => n && !x.mat.some(y => y.toLowerCase() === n.toLowerCase())).slice(0, 24);
+    const x = X(a), sug = EF.sdaMatSug(a);
     const METOD = EF.PD_METOD || [];
     return `<div class="panel sx"><div class="head"><h3>${I("box")}Material y espacios</h3><span class="tag">${x.mat.length}</span></div>
-      ${x.mat.length ? `<div class="chips">${x.mat.map((m, i) => `<button class="chip on-mat" data-act="sxMatDel" data-i="${i}" title="Quitar">${h(m)} ✕</button>`).join("")}</div>` : `<p class="mut sm">Aún no hay material. Añádelo a mano o toca las sugerencias.</p>`}
-      <div class="row nw" style="margin-top:8px"><input class="in grow" id="sx-mat" placeholder="Añadir material (ej.: 20 aros)" enterkeyhint="done"><button class="btn sm" data-act="sxMatAdd">${I("plus")}Añadir</button></div>
-      ${sug.length ? `<p class="xs mut" style="margin:10px 0 4px">Sale en los juegos de las sesiones:</p><div class="chips">${sug.map(m => `<button class="chip sug" data-act="sxMatPut" data-v="${h(m)}">+ ${h(m)}</button>`).join("")}${sug.length > 1 ? `<button class="chip" data-act="sxMatAll">Añadir todo</button>` : ""}</div>` : ""}
-      ${inv.length ? `<details class="sx-inv"><summary class="xs mut">De tu inventario (${inv.length})</summary><div class="chips">${inv.map(m => `<button class="chip sug" data-act="sxMatPut" data-v="${h(m)}">+ ${h(m)}</button>`).join("")}</div></details>` : ""}
+      ${(U.matSug = sug, EF.matBlock("sda", x.mat, sug, "Sale en los juegos de las sesiones:"))}
       <label class="f" style="margin-top:12px"><span>Espacios</span></label>${chipT(ESP, x.esp, "sxEsp")}</div>
 
       <div class="panel sx"><div class="head"><h3>${I("book")}Metodología</h3></div>
@@ -70,10 +113,6 @@
 
   const cur = () => EF.sda(U.sdaId);
   const put = fn => { const a = cur(); if (!a) return; fn(X(a), a); EF.save(); EF.rerender(); };
-  A.sxMatAdd = () => { const v = EF.fieldVal("sx-mat").trim(); if (!v) return; put(x => { v.split(",").map(t => t.trim()).filter(Boolean).forEach(t => { if (!x.mat.some(m => m.toLowerCase() === t.toLowerCase())) x.mat.push(cap(t)); }); }); };
-  A.sxMatPut = d => put(x => { if (!x.mat.includes(d.v)) x.mat.push(d.v); });
-  A.sxMatAll = () => put((x, a) => { EF.sdaMatSug(a).forEach(m => x.mat.push(m)); });
-  A.sxMatDel = d => put(x => x.mat.splice(+d.i, 1));
   A.sxEsp = d => put(x => { x.esp = togg(x.esp, d.v); });
   A.sxMet = d => put(x => { x.metod = togg(x.metod, d.v); });
   A.sxEst = d => put(x => { x.estilos = togg(x.estilos, d.v); });
@@ -84,7 +123,6 @@
   A.sxDiver = (d, el) => { const a = cur(); X(a).diver = el.value; EF.save(); };
   A.sxDivPut = d => put(x => { x.diver = (x.diver.trim() ? x.diver.trim() + "\n" : "") + "- " + DIVER[+d.i][1]; });
   A.sxObj = (d, el) => { const a = cur(); a.sessions[+d.i].obj = el.value; EF.save(); };
-  document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "sx-mat") { e.preventDefault(); A.sxMatAdd(); } });
 
   /* ---------- actividad complementaria ---------- */
   function compSheet(a, c) {

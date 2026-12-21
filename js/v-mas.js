@@ -9,8 +9,9 @@
     if (sub === "curriculo") return curriculo();
     if (sub === "ajustes") return ajustes();
     if (sub === "copias") return copias();
-    const pend = S().prest.filter(p => !p.back).length;
-    const items = [["material", "box", "Material e inventario", pend ? `${pend} préstamos pendientes` : "Qué hay, en qué estado y quién lo tiene"], ["curriculo", "book", "Currículo", EF_CURR.REG[EF.region()].nombre + " · competencias y criterios"], ["copias", "down", "Copias de seguridad", S().settings.lastBackup ? "Última: " + fmtCorto(S().settings.lastBackup) : "Guarda tus datos o recupéralos"], ["ajustes", "gear", "Ajustes", "Perfil, comunidad, recordatorios y modo sol"]];
+    if (sub === "horario") return back("Mi horario") + EF.horarioView();
+    const nT = S().settings.slots.filter(s => !s.recreo).length;
+    const items = [["horario", "agenda", "Mi horario", `Qué clase tienes en cada tramo · ${nT} tramos al día`], ["material", "box", "Material e inventario", "Qué hay, cuánto y en qué estado"], ["curriculo", "book", "Currículo", EF_CURR.REG[EF.region()].nombre + " · competencias y criterios"], ["copias", "down", "Copias de seguridad", S().settings.lastBackup ? "Última: " + fmtCorto(S().settings.lastBackup) : "Guarda tus datos o recupéralos"], ["ajustes", "gear", "Ajustes", "Perfil, comunidad, recordatorios y modo sol"]];
     return `<div class="panel"><ul class="list menu-list">${items.map(x => `<li class="tap" data-act="go" data-to="mas/${x[0]}">${I(x[1])}<div class="grow"><div class="t">${x[2]}</div><div class="s">${x[3]}</div></div>${I("right")}</li>`).join("")}</ul></div>
       <p class="xs mut" style="text-align:center">EFicaz ${EF.VERSION || ""} · funciona sin conexión y guarda los datos solo en este dispositivo.</p>`;
   };
@@ -20,12 +21,11 @@
   const MPRE = ["Balones de fútbol", "Balones de baloncesto", "Balones de voleibol", "Balones blandos", "Aros", "Conos", "Picas", "Petos", "Cuerdas", "Colchonetas", "Raquetas", "Pelotas de tenis", "Discos voladores", "Bancos suecos"];
   const EST = [["bien", "Bien", "var(--verde)"], ["regular", "Regular", "#B8860B"], ["mal", "Mal / reponer", "var(--rojo)"]];
   function material() {
-    const M = S().material, P = S().prest.filter(p => !p.back);
-    return back("Material") + `${P.length ? `<div class="panel"><h3>Préstamos pendientes</h3><ul class="list">${P.map(p => { const m = M.find(x => x.id === p.itemId); return `<li><div class="grow"><div class="t">${h(p.who)}</div><div class="s">${p.qty} × ${h(m ? m.name : "?")} · desde ${fmtCorto(p.date)}</div></div><button class="btn sm" data-act="prBack" data-id="${p.id}">${I("check")}Devuelto</button></li>`; }).join("")}</ul></div>` : ""}
-      <div class="panel"><div class="head"><h3>Inventario</h3><button class="btn sm pri" data-act="mNew">${I("plus")}Añadir</button></div>
-      ${M.length ? `<ul class="list">${M.map(m => { const out = P.filter(p => p.itemId === m.id).reduce((a, p) => a + p.qty, 0); const e = EST.find(x => x[0] === m.state) || EST[0]; return `<li><div class="grow tap" data-act="mEdit" data-id="${m.id}"><div class="t">${h(m.name)}</div><div class="s">${m.qty} unidades${out ? ` · ${out} prestadas` : ""}${m.place ? " · " + h(m.place) : ""}</div></div><span class="tag c" style="--tc:${e[2]}">${e[1]}</span><button class="btn sm" data-act="prNew" data-id="${m.id}">Prestar</button></li>`; }).join("")}</ul>`
-        : `${EF.empty("box", "Apunta el material del gimnasio para saber qué hay que reponer y quién se ha llevado qué en el recreo.")}<div class="chips">${MPRE.map(n => `<button class="chip" data-act="mQuick" data-v="${h(n)}">+ ${h(n)}</button>`).join("")}</div>`}</div>
-      ${S().prest.some(p => p.back) ? `<button class="btn sm ghost" data-act="prClean">Borrar préstamos ya devueltos</button>` : ""}`;
+    const M = S().material;
+    return back("Material") + `<div class="panel"><div class="head"><h3>Inventario</h3><button class="btn sm pri" data-act="mNew">${I("plus")}Añadir</button></div>
+      ${M.length ? `<ul class="list">${M.map(m => { const e = EST.find(x => x[0] === m.state) || EST[0]; return `<li class="tap" data-act="mEdit" data-id="${m.id}"><div class="grow"><div class="t">${h(m.name)}</div><div class="s">${m.qty} unidades${m.place ? " · " + h(m.place) : ""}${m.note ? " · " + h(m.note) : ""}</div></div><span class="tag" style="color:${e[2]};border-color:${e[2]}">${e[1]}</span></li>`; }).join("")}</ul>
+        <p class="xs mut" style="margin-top:10px">Lo que apuntes aquí puedes añadirlo con su cantidad al material de tus SdAs y programaciones.</p>`
+        : `${EF.empty("box", "Apunta el material del gimnasio: qué hay, cuánto y en qué estado. Luego podrás añadirlo a tus SdAs y programaciones.")}<div class="chips">${MPRE.map(n => `<button class="chip" data-act="mQuick" data-v="${h(n)}">+ ${h(n)}</button>`).join("")}</div>`}</div>`;
   }
   A.mQuick = d => { S().material.push({ id: uid(), name: d.v, qty: 10, state: "bien", place: "", note: "" }); EF.save(); EF.rerender(); };
   A.mNew = () => mForm({ id: "", name: "", qty: 1, state: "bien", place: "", note: "" });
@@ -39,11 +39,7 @@
       [m.id ? { label: "Borrar", act: "mDel", cls: "dan" } : { label: "Cancelar", act: "closeSheet" }, { label: "Guardar", act: "mSave", cls: "pri" }]);
   }
   A.mSave = () => { const m = U.mEd; m.name = EF.fieldVal("m-n").trim(); if (!m.name) return; Object.assign(m, { qty: +EF.fieldVal("m-q") || 0, state: EF.fieldVal("m-s"), place: EF.fieldVal("m-p").trim(), note: EF.fieldVal("m-o").trim() }); if (m.id) Object.assign(S().material.find(x => x.id === m.id), m); else { m.id = uid(); S().material.push(m); } EF.save(); EF.closeSheet(); EF.rerender(); };
-  A.mDel = () => { S().material = S().material.filter(x => x.id !== U.mEd.id); S().prest = S().prest.filter(p => p.itemId !== U.mEd.id); EF.save(); EF.closeSheet(); EF.rerender(); };
-  A.prNew = d => { U.prItem = d.id; const m = S().material.find(x => x.id === d.id); EF.sheet("Prestar " + m.name, `<label class="f"><span>¿Quién se lo lleva?</span><input class="in" id="pr-w" placeholder="Alumno, clase o compañero" autofocus list="pr-l"><datalist id="pr-l">${S().classes.flatMap(c => c.students.map(s => `<option value="${h(s.name)} (${h(c.name)})">`)).join("")}</datalist></label><label class="f"><span>Cantidad</span><input class="in" type="number" min="1" id="pr-q" value="1"></label>`, [{ label: "Cancelar", act: "closeSheet" }, { label: "Prestar", act: "prSave", cls: "pri" }]); };
-  A.prSave = () => { const w = EF.fieldVal("pr-w").trim(); if (!w) { EF.toast("Indica quién se lo lleva"); return; } S().prest.push({ id: uid(), itemId: U.prItem, who: w, qty: Math.max(1, +EF.fieldVal("pr-q") || 1), date: iso(), back: null }); EF.save(); EF.closeSheet(); EF.rerender(); };
-  A.prBack = d => { S().prest.find(p => p.id === d.id).back = iso(); EF.save(); EF.toast("Devuelto"); EF.rerender(); };
-  A.prClean = () => { S().prest = S().prest.filter(p => !p.back); EF.save(); EF.rerender(); };
+  A.mDel = () => { S().material = S().material.filter(x => x.id !== U.mEd.id); EF.save(); EF.closeSheet(); EF.rerender(); };
 
   /* ================= CURRÍCULO ================= */
   function curriculo() {
@@ -74,6 +70,7 @@
       <label class="f"><span>Centro</span><input class="in" value="${h(st.centro)}" data-ch="setS" data-k="centro" placeholder="Aparece en la cabecera"></label>
       <label class="f"><span>Comunidad autónoma (currículo)</span></label>${EF.chipsHtml(Object.values(EF_CURR.REG).map(r => [r.id, r.nombre]), st.region, "regSet")}</div>
       ${EF.syncPanel ? EF.syncPanel() : ""}
+      ${EF.webPanel ? EF.webPanel() : ""}
       <div class="panel"><h3>Especialidad</h3><p class="sm">Estás usando EFicaz para <b>${EF.ESP_N[EF.ESP]}</b>.</p>
       <p class="sm mut">Si también das clase en ${EF.isSec() ? "Primaria" : "Secundaria"}, cambia de especialidad: tus clases, programaciones, SdAs, evaluaciones y juegos de cada una se guardan por separado y no se mezclan. Puedes volver cuando quieras.</p>
       <button class="btn" data-act="espSwitch">${I("reset")}Cambiar a ${EF.isSec() ? "Primaria" : "Secundaria"}</button></div>

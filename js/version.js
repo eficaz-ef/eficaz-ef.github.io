@@ -3,9 +3,18 @@
 (function () {
   "use strict";
   window.EF = window.EF || {};
-  EF.VERSION = "2.3";
-  EF.BUILD = 15;
+  EF.VERSION = "2.4";
+  EF.BUILD = 16;
   EF.CHANGELOG = [
+    {
+      build: 16, version: "2.4", date: "2026-12-20", title: "Material con cantidades y EFicaz en el ordenador",
+      items: [
+        ["box", "Material con cantidades", "En las SdAs y en la nueva pestaña «Material» de cada programación puedes añadir el material de tu inventario indicando cuántos (20 conos, 5 balones…). Toca un material para cambiar la cantidad o quitarlo."],
+        ["share", "EFicaz en el ordenador", "En la Agenda y en Ajustes tienes la dirección de la versión web con un botón para compartirla o enviarla directamente a tu ordenador."],
+        ["agenda", "Mi horario, en Más", "La pestaña «Automático» desaparece: tu horario está ahora en Más › Mi horario, cada SdA tiene su botón «Repartir en mi horario» y «Copiar semana anterior» está en la vista de la semana."],
+        ["edit", "Formularios más claros", "Los nombres de cada campo (Curso, Clases, Descripción…) se distinguen mejor del texto."]
+      ]
+    },
     {
       build: 15, version: "2.3", date: "2026-12-20", title: "Sincronización a mano",
       items: [

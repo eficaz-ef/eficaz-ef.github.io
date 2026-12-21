@@ -221,7 +221,7 @@
     const p = P(d);
     const up = EF.upcoming(21).filter(u => !u.ses.title && !(u.ses.games || []).length);
     EF.sheet("Guardar en la agenda", up.length ? `<p class="sm mut">Elige el tramo donde colocar esta sesión.</p><ul class="list">${up.slice(0, 15).map(u => `<li class="tap" data-act="psAgOk" data-k="${u.day}|${u.slot.id}" data-l="${d.l}"><div class="grow"><div class="t">${h(u.cls ? u.cls.name : "Sin clase")}</div><div class="s">${EF.fmtLargo(u.day)} · ${u.slot.start}</div></div>${I("plus")}</li>`).join("")}</ul>`
-      : `<p>No hay tramos libres en tu horario de las próximas semanas. Configura tu horario en Agenda › Automático.</p>`);
+      : `<p>No hay tramos libres en tu horario de las próximas semanas. Configura tu horario en Más › Mi horario.</p>`);
   };
   A.psAgOk = d => {
     const p = P(d), cur = S().sessions[d.k] || {};

@@ -293,7 +293,7 @@
     U.progId = id; const th = thOf(p), sch = schedule(p), reg = p.reg || EF.region();
     const crit = EF_CURR.criterios(reg, p.curso), covered = new Set(sch.units.flatMap(r => r.a.crits)), miss = crit.filter(c => !covered.has(c.id));
     const autoK = EF.pdThemeFor([p.title, p.hilo, p.desc].join(" "));
-    const tabs = [["", "Resumen"], ["sdas", "SdAs y calendario"], ["notas", "Calificaciones"], ["curriculo", "Currículo"], ["metodo", "Metodología y evaluación"], ["textos", "Apartados"]];
+    const tabs = [["", "Resumen"], ["sdas", "SdAs y calendario"], ["notas", "Calificaciones"], ["curriculo", "Currículo"], ["metodo", "Metodología y evaluación"], ["material", "Material"], ["textos", "Apartados"]];
     part = part || "";
     let out = `<div class="pd-hero" style="--pdf:${th.font}"><div class="pd-hero-art">${EF.pdCover(th, p.id, 800, 300)}</div><div class="pd-hero-tx ${th.dark ? "dk" : ""}"><button class="ibtn" data-act="go" data-to="agenda/prog" aria-label="Volver">${I("left")}</button><div class="grow"><h2>${h(p.title)}</h2><span>${EF.cursoTxt(p.curso, true)} · ${h(perTxt(p))}</span></div></div></div>
       <div class="row" style="margin:10px 0"><button class="btn pri" data-act="pdDoc">${I("book")}Ver documento</button><button class="btn" data-act="pdPrint">${I("down")}PDF</button><button class="btn" data-act="pdDocx">${I("down")}Word</button></div>
@@ -309,7 +309,7 @@
         <div class="grid2"><label class="f"><span>Desde</span><input class="in" type="date" data-ch="pdDate" data-k="ini" value="${p.ini}"></label><label class="f"><span>Hasta</span><input class="in" type="date" data-ch="pdDate" data-k="fin" value="${p.fin}"></label>
         <label class="f"><span>Sesiones por semana</span><select class="in" data-ch="pdSes"><option value="0">${refClass(p) ? `Según mi horario (${weeklySlots(refClass(p))})` : "Según mi horario (sin tramos: 3)"}</option>${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${+p.sesSem === n ? "selected" : ""}>${n}</option>`).join("")}</select></label></div></div>
         <div class="panel pd-stats"><div><b>${sch.units.length}</b><span>SdAs</span></div><div><b>${sch.total}/${sch.dates.length}</b><span>sesiones usadas / disponibles</span></div><div><b>${crit.length - miss.length}/${crit.length}</b><span>criterios trabajados</span></div></div>
-        ${!p.sesSem && p.classIds.length && !refClass(p) ? `<div class="panel warnp">${p.classIds.map(id => h((EF.cls(id) || {}).name || "")).join(", ")} no ${p.classIds.length > 1 ? "tienen" : "tiene"} tramos en tu horario, así que se calculan 3 sesiones por semana (lunes, miércoles y viernes). Para usar tu horario real, configúralo en Agenda › Automático › Mi horario semanal, o elige aquí abajo las sesiones por semana.</div>` : ""}
+        ${!p.sesSem && p.classIds.length && !refClass(p) ? `<div class="panel warnp">${p.classIds.map(id => h((EF.cls(id) || {}).name || "")).join(", ")} no ${p.classIds.length > 1 ? "tienen" : "tiene"} tramos en tu horario, así que se calculan 3 sesiones por semana (lunes, miércoles y viernes). Para usar tu horario real, configúralo en Más › Mi horario, o elige aquí abajo las sesiones por semana.</div>` : ""}
         ${miss.length ? `<div class="panel warnp">Faltan criterios por trabajar: <b>${miss.map(c => c.id).join(", ")}</b>. <button class="btn sm" data-act="pdCover">Repartirlos en las SdAs</button></div>` : ""}
         ${sch.total > sch.dates.length ? `<div class="panel warnp">Las SdAs suman ${sch.total} sesiones, pero en el periodo solo hay ${sch.dates.length}. <button class="btn sm" data-act="pdFit">Ajustar sesiones</button></div>` : ""}
         <div class="panel"><div class="head"><h3>Temporalización</h3></div>${timelineSvg(p, sch, th)}</div>
@@ -338,6 +338,15 @@
         <div class="panel"><div class="head"><h3>Criterios de calificación</h3></div>${EF.chipsHtml([["crit", "Por criterios de evaluación"], ["sda", "Por situaciones de aprendizaje"]], p.calif, "pdCalif")}
         ${p.calif === "sda" ? `<p class="mut sm" style="margin-top:8px">Peso de cada SdA en la nota del área. Por defecto, proporcional a sus sesiones.</p>${sch.units.map(r => `<div class="row nw" style="margin-top:6px"><span class="grow sm">${h(r.a.title)}</span><input class="in" style="width:80px;text-align:center" type="number" min="0" max="100" data-ch="pdPeso" data-id="${r.a.id}" value="${pesoOf(p, r, sch)}"><span>%</span></div>`).join("")}<p class="sm" style="margin-top:6px">Total: <b style="color:${Math.round(tot) === 100 ? "var(--verde)" : "var(--rojo)"}">${Math.round(tot)} %</b></p>`
           : `<p class="mut sm" style="margin-top:8px">Todos los criterios de evaluación del curso tienen el mismo peso. La nota de cada criterio es la media de las evaluaciones en las que aparece (lo calcula la app en Evaluar › Notas por criterio).</p>`}</div>`;
+    } else if (part === "material") {
+      if (!Array.isArray(p.mat)) p.mat = [];
+      const have = new Set(p.mat.map(m => EF.matParse(m).key));
+      const fromSda = [...new Set(sch.units.flatMap(r => (r.a.x && r.a.x.mat) || []))].filter(m => !have.has(EF.matParse(m).key));
+      U.matSug = fromSda;
+      out += `<div class="panel sx"><div class="head"><h3>${I("box")}Material de la programación</h3><span class="tag">${p.mat.length}</span></div>
+        <p class="mut sm">Es el material que aparece en el apartado «Recursos» del documento. Toca un material para cambiar la cantidad o quitarlo.</p>
+        ${EF.matBlock("prog", p.mat, fromSda, "Está en las SdAs de esta programación:")}</div>
+        ${!p.mat.length ? `<p class="xs mut">Mientras esta lista esté vacía, el documento usa el material de las SdAs${fromSda.length ? "" : " o, si no tienen, el de tu inventario"}.</p>` : ""}`;
     } else if (part === "textos") {
       out += `<div class="panel"><p class="mut sm">Estos apartados se escriben solos a partir de tus datos. Puedes cambiar cualquier texto; si lo borras, vuelve el automático. Las líneas que empiezan por «- » se convierten en listas.</p></div>
         ${EDIT.map(k => { const own = p.txt[k] != null; return `<div class="panel"><div class="head"><h3>${h(SEC_T[k])}</h3>${own ? `<button class="btn sm" data-act="pdTxtReset" data-k="${k}">Volver al automático</button>` : `<span class="tag">Automático</span>`}</div><textarea class="in" rows="7" data-ch="pdTxt" data-k="${k}">${h(secText(p, k))}</textarea></div>`; }).join("")}`;
@@ -488,7 +497,7 @@ Criterios de calificación: ${p.calif === "sda" ? `cada SdA aporta a la nota del
 Escala: Insuficiente (1-4), Suficiente (5), Bien (6), Notable (7-8) y Sobresaliente (9-10).
 Los procedimientos, instrumentos y criterios de calificación se dan a conocer al alumnado y a las familias al comienzo del curso.`;
       }
-      case "recursos": { const sm = [...new Set(sch.units.flatMap(r => (r.a.x && r.a.x.mat) || []))], mat = sm.length ? sm : (S().material || []).map(m => m.name).filter(Boolean); return `Materiales: ${mat.length ? mat.slice(0, 40).join(", ") : "balones de distintos tamaños y pesos, aros, conos, picas, cuerdas, petos, colchonetas, bancos suecos, indiacas, discos voladores y material alternativo"}.
+      case "recursos": { const sm = [...new Set(sch.units.flatMap(r => (r.a.x && r.a.x.mat) || []))], mat = (p.mat || []).length ? p.mat : sm.length ? sm : (S().material || []).map(m => m.name).filter(Boolean); return `Materiales: ${mat.length ? mat.slice(0, 40).join(", ") : "balones de distintos tamaños y pesos, aros, conos, picas, cuerdas, petos, colchonetas, bancos suecos, indiacas, discos voladores y material alternativo"}.
 Material elaborado por el alumnado y reciclado cuando la SdA lo permita.
 Espacios: ${(() => { const e = [...new Set(sch.units.flatMap(r => (r.a.x && r.a.x.esp) || []))]; return e.length && EF.SDA_LISTS ? e.map(k => EF.sdaLab(EF.SDA_LISTS.ESP, k).toLowerCase()).join(", ") + " y aula para las sesiones de lluvia" : "pista polideportiva, gimnasio, aula (sesiones de lluvia) y entorno próximo del centro"; })()}.
 Recursos digitales: cronómetros e intervalos, marcador, pizarra táctica, generador de equipos y registro de evaluación (app EFicaz), altavoz para la música y, si procede, tableta para grabar y analizar la práctica.`; }

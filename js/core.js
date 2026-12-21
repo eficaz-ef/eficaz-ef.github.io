@@ -364,7 +364,7 @@ window.EF = (function () {
 
   /* ---------- rutas ---------- */
   EF.SECS = {
-    agenda: { t: "Agenda", tabs: [["semana", "Semana"], ["mes", "Calendario"], ["prog", "Programación"], ["sdas", "SdAs"], ["planificar", "Automático"], ["notas", "Notas"]] },
+    agenda: { t: "Agenda", tabs: [["semana", "Semana"], ["mes", "Calendario"], ["prog", "Programación"], ["sdas", "SdAs"], ["notas", "Notas"]] },
     clases: { t: "Clases", tabs: [["lista", "Mis clases"], ["asistencia", "Pase de lista"], ["equipos", "Equipos"], ["historial", "Historial"]] },
     patio: { t: "Patio", tabs: [] },
     evaluar: { t: "Evaluar", tabs: [["instrumentos", "Instrumentos"], ["evaluaciones", "Evaluaciones"], ["registro", "Registro diario"], ["pruebas", "Pruebas físicas"], ["notas", "Notas por criterio"]] },

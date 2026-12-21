@@ -17,7 +17,6 @@
     if (sub === "mes") return mes() + EF.voiceFab();
     if (sub === "sdas") return arg[0] ? sdaEdit(arg[0]) : sdas();
     if (sub === "prog") return EF.progView(arg);
-    if (sub === "planificar") return planificar();
     if (sub === "notas") return notas() + EF.voiceFab();
     return semana() + EF.voiceFab();
   };
@@ -33,10 +32,10 @@
       <h3>${fmtCorto(wk)} – ${fmtCorto(fin)}</h3>
       <button class="ibtn" data-act="wkMove" data-n="7" aria-label="Semana siguiente">${I("right")}</button></div>
       <div class="row" style="margin-bottom:10px"><div class="seg">${[["dia", "Día"], ["semana", "Semana"]].map(v => `<button data-act="wkView" data-v="${v[0]}" aria-pressed="${view === v[0]}">${v[1]}</button>`).join("")}</div>
-      <div class="grow"></div>${U.day !== today ? `<button class="btn sm" data-act="wkToday">Hoy</button>` : ""}</div>`;
+      <div class="grow"></div><button class="btn sm ghost" data-act="planCopyWeek" title="Copia títulos y juegos de la semana anterior en los tramos vacíos">${I("copy")}Copiar semana anterior</button>${U.day !== today ? `<button class="btn sm" data-act="wkToday">Hoy</button>` : ""}</div>`;
     if (!S().classes.length && !Object.keys(S().sessions).length) {
       out += `<div class="panel"><h3>Empieza en tres pasos</h3><ol class="sm" style="margin:8px 0 12px;padding-left:20px"><li>Crea tus clases con su alumnado.</li><li>Indica tu horario: qué clase tienes en cada tramo.</li><li>Planifica las sesiones o rellénalas con una SdA.</li></ol>
-      <div class="row"><button class="btn pri" data-act="go" data-to="clases/lista">Crear clases</button><button class="btn" data-act="go" data-to="agenda/planificar">Configurar horario</button></div></div>`;
+      <div class="row"><button class="btn pri" data-act="go" data-to="clases/lista">Crear clases</button><button class="btn" data-act="go" data-to="mas/horario">Configurar horario</button></div></div>`;
     }
     if (view === "semana") return out + semanaTabla(wk, evs);
     out += `<div class="days">${[0, 1, 2, 3, 4].map(i => { const d = addDays(wk, i); return `<button data-act="wkDay" data-d="${d}" aria-pressed="${d === U.day}" class="${d === today ? "today" : ""}"><span>${DIAS3[i + 1]}</span><b>${EF.parse(d).getDate()}</b></button>`; }).join("")}</div>`;
@@ -212,7 +211,7 @@
       ${L.length ? `<div class="panel"><ul class="list">${L.map(a => {
         const cls = (a.classIds || []).map(id => (EF.cls(id) || {}).name).filter(Boolean).join(", "), on = sel && sel.includes(a.id);
         return `<li class="tap${on ? " sel-on" : ""}" data-act="${sel ? "aSelT" : "go"}" data-id="${a.id}" data-to="agenda/sdas/${a.id}">${sel ? `<span class="iv-chk" aria-pressed="${!!on}">${on ? I("check") : ""}</span>` : ""}<div class="grow"><div class="t">${h(a.title)}</div><div class="s">${a.curso ? EF.cursoTxt(a.curso) + " · " : ""}${a.sessions.length} sesiones${cls ? " · " + h(cls) : ""}${a.crits.length ? " · " + a.crits.join(", ") : ""}${a.progId ? " · programación" : ""}</div></div>${sel ? "" : `<button class="ibtn dan" data-act="sdaDelId" data-id="${a.id}" aria-label="Borrar">${I("trash")}</button>`}</li>`;
-      }).join("")}</ul></div>` : `<div class="panel">${EF.empty("book", "Una SdA agrupa sesiones, juegos y criterios. Después puedes repartirla en tu horario con «Automático».", `<button class="btn pri" data-act="sdaNew">Crear la primera</button>`)}</div>`}`;
+      }).join("")}</ul></div>` : `<div class="panel">${EF.empty("book", "Una SdA agrupa sesiones, juegos y criterios. Después puedes repartirla en tu horario desde la propia SdA.", `<button class="btn pri" data-act="sdaNew">Crear la primera</button>`)}</div>`}`;
   }
   A.aSelMode = () => { U.aSel = U.aSel ? null : []; EF.rerender(); };
   A.aSelT = d => { if (!U.aSel) return; U.aSel = U.aSel.includes(d.id) ? U.aSel.filter(x => x !== d.id) : U.aSel.concat(d.id); EF.rerender(); };
@@ -251,7 +250,7 @@
         ${EF.sdaSesExtra ? EF.sdaSesExtra(a, i) : ""}
         <div class="chips" style="margin-top:8px">${s.games.map((gid, j) => { const g = EF.gameOrRest(gid); return g ? `<button class="chip${g.rest ? " rest" : ""}" data-act="sdaGameDel" data-i="${i}" data-j="${j}" title="Quitar">${g.rest ? "☕ Descanso " + EF.restLabel(g.dur) : h(g.name)} ✕</button>` : ""; }).join("")}<button class="chip" data-act="pickGame" data-for="sda" data-i="${i}">+ juego</button></div></div>`).join("")}</div>
       ${EF.sdaExtraHtml ? EF.sdaExtraHtml(a) : ""}
-      <div class="row"><button class="btn pri" data-act="go" data-to="agenda/planificar">${I("sparkle")}Repartir en mi horario</button><button class="btn dan" data-act="sdaDel">${I("trash")}Borrar SdA</button></div>`;
+      <div class="row"><button class="btn pri" data-act="sdaFill">${I("sparkle")}Repartir en mi horario</button><button class="btn dan" data-act="sdaDel">${I("trash")}Borrar SdA</button></div>`;
   }
   const sdaCur = () => EF.sda(U.sdaId);
   A.sdaRename = () => { const a = sdaCur(); EF.ask("Renombrar SdA", "Título", a.title, t => { if (t) { a.title = t; EF.save(); EF.rerender(); } }); };
@@ -269,17 +268,11 @@
   A.sdaMakeRubric = () => { const a = sdaCur(); const inst = EF.makeRubric(a.title, EF.region(), a.curso, a.crits); a.instId = inst.id; EF.save(); EF.toast("Rúbrica creada en Evaluar"); EF.go("evaluar/instrumentos/" + inst.id); };
 
   /* ================= AUTOMÁTICO: horario + reparto de SdA ================= */
-  function planificar() {
+  EF.horarioView = function () {
     const st = S().settings;
     U.hDay = U.hDay || 1;
     const cOpts = sel => `<option value="">—</option>` + S().classes.map(c => `<option value="${c.id}" ${c.id === sel ? "selected" : ""}>${h(c.name)}</option>`).join("");
-    let out = `<div class="panel"><div class="head"><h3>Rellenar la agenda con una SdA</h3></div>
-      ${S().sdas.length && S().classes.length ? `<p class="mut sm">Coloca cada sesión de la SdA en los próximos tramos de esa clase según tu horario. No toca las sesiones que ya tengan contenido.</p>
-      <div class="grid2"><label class="f"><span>Clase</span>${EF.classSelect("noop", (EF.activeClass() || {}).id, 'id="pl-cls"')}</label>
-      <label class="f"><span>SdA</span><select class="in" id="pl-sda">${S().sdas.map(a => `<option value="${a.id}">${h(a.title)} (${a.sessions.length})</option>`).join("")}</select></label></div>
-      <label class="f"><span>Empezar el</span><input class="in" type="date" id="pl-from" value="${iso()}"></label>
-      <button class="btn pri blk" data-act="planFill">${I("sparkle")}Repartir sesiones</button>` : `<p class="mut sm">Necesitas al menos una clase y una SdA para repartir sesiones automáticamente.</p>`}</div>
-      <div class="panel"><div class="head"><h3>Copiar semana</h3></div><p class="mut sm">Copia los títulos y juegos de la semana anterior a esta semana, solo en los tramos vacíos.</p><button class="btn" data-act="planCopyWeek">${I("copy")}Copiar semana anterior</button></div>`;
+    let out = "";
     out += `<div class="panel"><div class="head"><h3>Mi horario semanal</h3></div><p class="mut sm">Indica qué clase tienes en cada tramo. La agenda y los recordatorios se rellenan solos.</p>
       <div class="days">${[1, 2, 3, 4, 5].map(i => `<button data-act="hDay" data-d="${i}" aria-pressed="${i === U.hDay}"><span>${DIAS3[i]}</span><b>${DIAS[i][0]}</b></button>`).join("")}</div>
       ${st.slots.map(sl => sl.recreo ? `<div class="slot recreo"><div class="hr2">${sl.start}</div><div class="ses vacia">${h(sl.label || "Recreo")}</div></div>` :
@@ -289,6 +282,17 @@
       <p class="mut xs">Marca «R» en los tramos de recreo.</p></div>`;
     return out;
   }
+  /* repartir una SdA en el horario (desde la ficha de la SdA) */
+  A.sdaFill = () => {
+    const a = EF.sda(U.sdaId); if (!a) return;
+    if (!S().classes.length) { EF.toast("Primero crea una clase en Clases"); return; }
+    const c0 = (a.classIds || []).find(id => EF.cls(id)) || (EF.activeClass() || {}).id;
+    EF.sheet("Repartir en mi horario", `<p class="sm mut">Coloca cada sesión de «${h(a.title)}» en los próximos tramos de esa clase según tu horario. No toca las sesiones que ya tengan contenido.</p>
+      <label class="f"><span>Clase</span>${EF.classSelect("noop", c0, 'id="pl-cls"')}</label>
+      <label class="f"><span>Empezar el</span><input class="in" type="date" id="pl-from" value="${iso()}"></label>
+      <p class="xs mut">Las sesiones se colocan en los tramos que tengas asignados a esa clase en Más › Mi horario.</p>`,
+      [{ label: "Cancelar", act: "closeSheet" }, { label: "Repartir sesiones", act: "planFill", cls: "pri" }]);
+  };
   A.noop = () => { };
   A.hDay = d => { U.hDay = +d.d; EF.rerender(); };
   A.hSet = (d, el) => { const H = S().settings.horario; H[U.hDay] = H[U.hDay] || {}; if (el.value) H[U.hDay][d.s] = el.value; else delete H[U.hDay][d.s]; EF.save(); EF.toast("Horario guardado"); };
@@ -322,11 +326,12 @@
     return { n, next: n ? addDays(last, 1) : from };
   };
   A.planFill = () => {
-    const cid = EF.fieldVal("pl-cls"), a = EF.sda(EF.fieldVal("pl-sda")), from = EF.fieldVal("pl-from") || iso();
+    const cid = EF.fieldVal("pl-cls"), a = EF.sda(U.sdaId), from = EF.fieldVal("pl-from") || iso();
     if (!a || !cid) return;
+    EF.closeSheet();
     const { n } = EF.fillSda(a, cid, from);
     EF.save();
-    EF.toast(n ? `Colocadas ${n} sesiones de «${a.title}»` : "No hay tramos de esa clase en tu horario");
+    EF.toast(n ? `Colocadas ${n} sesiones de «${a.title}»` : "No hay tramos de esa clase en tu horario (Más › Mi horario)");
     if (n) { U.day = from; EF.go("agenda/semana"); }
   };
   A.planCopyWeek = () => {
@@ -335,7 +340,7 @@
       const src = S().sessions[sesKey(addDays(wk, i - 7), sl.id)], k = sesKey(addDays(wk, i), sl.id), cur = S().sessions[k];
       if (src && (src.title || (src.games || []).length) && !(cur && (cur.title || (cur.games || []).length))) { S().sessions[k] = Object.assign({}, cur || {}, { title: src.title, games: (src.games || []).slice(), sdaId: src.sdaId, classId: src.classId }); delete S().sessions[k].done; n++; }
     }
-    EF.save(); EF.toast(n ? `Copiadas ${n} sesiones` : "La semana anterior está vacía");
+    EF.save(); EF.toast(n ? `Copiadas ${n} sesiones` : "La semana anterior está vacía o ya estaba copiada"); if (n) EF.rerender();
   };
 
   /* ================= NOTAS ================= */

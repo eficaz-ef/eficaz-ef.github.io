@@ -242,13 +242,56 @@
   }
   EF.syncCard = () => {
     if (oldApk() || !EF.syncAvailable()) return "";
-    if (M.on) return `<button class="sync-strip" id="ag-sync" data-act="syncNow" data-st="${busy ? "busy" : M.err ? "err" : pending() ? "pend" : "ok"}">${stripHtml()}</button>`;
-    if (M.later === hoy()) return "";
+    const web = EF.webLinkMini();
+    if (M.on) return `<div class="sync-row"><button class="sync-strip" id="ag-sync" data-act="syncNow" data-st="${busy ? "busy" : M.err ? "err" : pending() ? "pend" : "ok"}">${stripHtml()}</button>${web}</div>`;
+    if (M.later === hoy()) return web ? `<div class="sync-row sync-row-r">${web}</div>` : "";
     return `<div class="panel sync-card"><div class="sync-ic">${I("cloud")}</div><div class="grow">
       <h3>Guarda tu trabajo en Google Drive</h3>
       <p class="sm">Conecta tu cuenta de Google y tendrás lo mismo en el móvil y en el ordenador: clases, programaciones, SdAs, juegos, evaluaciones… Si pierdes o cambias de móvil, no pierdes nada.</p>
       <div class="row"><button class="btn pri" data-act="syncOn">${I("cloud")}Conectar con Google</button><button class="btn ghost" data-act="syncLater">Hoy no</button></div>
-      <p class="xs mut">Solo hay que hacerlo una vez. Después se sincroniza sola.</p></div></div>`;
+      <p class="xs mut">Solo hay que hacerlo una vez. Después se sincroniza sola.</p>
+      ${EF.native() ? `<div class="sync-web"><span>${I("book")}En el ordenador: <b>${h(WEB_HOST())}</b></span><button class="btn sm" data-act="webShare">${I("share")}Compartir</button></div>` : ""}</div></div>`;
+  };
+
+  /* ---------- dirección de la versión web + compartir ---------- */
+  const WEB = () => (EF.CONFIG && EF.CONFIG.webUrl) || "";
+  const WEB_HOST = () => WEB().replace(/^https?:\/\//, "").replace(/\/$/, "");
+  EF.webLinkMini = () => EF.native() && WEB() ? `<button class="btn sm web-mini" data-act="webShare" title="Usar EFicaz en el ordenador">${I("share")}<span>Abrir en el ordenador</span></button>` : "";
+  EF.webPanel = () => {
+    if (!WEB()) return "";
+    const nat = !!EF.native();
+    return `<div class="panel web-p"><h3>${I("share")}EFicaz en el ordenador</h3>
+      <p class="sm">${nat ? "Abre EFicaz en el navegador del ordenador y conecta la misma cuenta de Google: tendrás tus datos en los dos sitios." : "Esta es la dirección de EFicaz en el navegador. En el móvil se usa la app."}</p>
+      <div class="web-url"><b>${h(WEB_HOST())}</b><button class="btn sm pri" data-act="webShare">${I("share")}Compartir</button></div></div>`;
+  };
+  A.webShare = () => {
+    const nat = EF.native(), url = WEB(), can = nat && nat.sendToDevices;
+    EF.sheet("Compartir la dirección de EFicaz", `<div class="web-url big"><b>${h(WEB_HOST())}</b></div>
+      <ul class="list menu-list web-opts">
+        ${nat ? `<li class="tap" data-act="webSend">${I("share")}<div class="grow"><div class="t">Enviar a mis dispositivos</div><div class="s">Se abre sola en el ordenador que tenga Chrome con tu misma cuenta de Google.</div></div></li>` : ""}
+        <li class="tap" data-act="webShareSys">${I("share")}<div class="grow"><div class="t">Compartir…</div><div class="s">Por WhatsApp, correo, Quick Share… (por ejemplo, para un compañero).</div></div></li>
+        <li class="tap" data-act="webCopy">${I("copy")}<div class="grow"><div class="t">Copiar enlace</div><div class="s">${h(url)}</div></div></li>
+      </ul>${nat && !can ? `<p class="xs mut">Para enviarla directamente al ordenador, instala la última versión de la app.</p>` : ""}`, [{ label: "Cerrar", act: "closeSheet" }]);
+  };
+  A.webSend = () => {
+    const N = EF.native(), url = WEB(); EF.closeSheet();
+    if (N && N.sendToDevices && N.sendToDevices(url)) return;
+    /* sin la opción de Chrome: se abre en Chrome y desde allí se envía */
+    EF.sheet("Enviar al ordenador", `<p class="sm">Tu móvil no deja enviarla directamente. Hazlo desde Chrome:</p>
+      <ol class="sm" style="padding-left:20px;margin:8px 0 12px"><li>Toca <b>Abrir en Chrome</b>.</li><li>En Chrome, toca <b>⋮</b> › <b>Compartir</b> › <b>Enviar a tus dispositivos</b>.</li><li>Elige tu ordenador.</li></ol>
+      <p class="xs mut">Funciona si el ordenador tiene Chrome con la misma cuenta de Google.</p>`, [{ label: "Cerrar", act: "closeSheet" }, { label: "Abrir en Chrome", act: "webOpen", cls: "pri" }]);
+  };
+  A.webOpen = () => { EF.closeSheet(); const N = EF.native(); if (N && N.openUrl) N.openUrl(WEB()); else window.open(WEB(), "_blank"); };
+  A.webShareSys = () => {
+    const N = EF.native(), url = WEB(), txt = "EFicaz, para planificar y evaluar Educación Física: " + url; EF.closeSheet();
+    if (N && N.shareText) { N.shareText(txt, "EFicaz"); return; }
+    if (navigator.share) { navigator.share({ title: "EFicaz", text: "EFicaz, para planificar y evaluar Educación Física", url }).catch(() => { }); return; }
+    A.webCopy();
+  };
+  A.webCopy = () => {
+    const url = WEB(); EF.closeSheet();
+    const fb = () => { const t = document.createElement("textarea"); t.value = url; t.style.position = "fixed"; t.style.opacity = "0"; document.body.appendChild(t); t.select(); try { document.execCommand("copy"); } catch (e) { } t.remove(); EF.toast("Enlace copiado"); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(() => EF.toast("Enlace copiado"), fb); else fb();
   };
   A.syncLater = () => { M.later = hoy(); saveM(); EF.rerender(); EF.toast("Te lo recordaremos mañana. También lo tienes en Ajustes."); };
   const _paint = paint;
