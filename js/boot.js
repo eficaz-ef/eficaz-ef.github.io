@@ -16,10 +16,15 @@
     return false;
   };
   /* Android avisa cuando la app vuelve a primer plano: refrescamos la agenda del día */
-  window.EFresume = function () { if (!document.getElementById("stage")) EF.rerender(); };
+  let diaVisto = EF.iso();
+  window.EFresume = function () { if (diaVisto !== EF.iso()) { diaVisto = EF.iso(); EF.ui.day = null; EF.ui.calDay = null; EF.ui.attDay = null; EF.ui.obsDay = null; } EF.syncNative(); EF.rerenderSafe(); };
 
   EF.render();
   EF.syncNative();
+  EF.audioPurge(); EF.dailyBackup();
+  const autoev = EF.selfResume(); /* autoevaluación a medias */
+  if (!autoev) EF.lockStart();
+  if (EF.damaged) EF.damagedNotice();
 
   if (EF.S.settings.primerUso) {
     EF.sheet("Bienvenida a EFicaz", `<img src="img/icono-320.png" alt="" style="width:96px;height:96px;display:block;margin:0 auto 12px"><p>Tu cuaderno de Educación Física: agenda, clases, herramientas para el patio, evaluación con rúbricas y banco de juegos. Todo funciona sin conexión.</p>
@@ -27,7 +32,8 @@
       <p class="xs mut" style="margin:-4px 0 10px">Si das clase en las dos, podrás cambiar en Más › Ajustes. Cada especialidad guarda sus datos por separado.</p>
       <label class="f"><span>¿Cómo te llamas?</span><input class="in" id="w-n" placeholder="Opcional"></label>
       <label class="f"><span>Centro</span><input class="in" id="w-c" placeholder="Opcional"></label>
-      <label class="f"><span>Comunidad autónoma (para el currículo)</span></label>${EF.chipsHtml(Object.values(EF_CURR.REG).map(r => [r.id, r.nombre]), EF.S.settings.region, "wReg")}`,
+      <label class="f"><span>Comunidad autónoma (para el currículo)</span></label>${EF.chipsHtml(Object.values(EF_CURR.REG).map(r => [r.id, r.nombre]), EF.S.settings.region, "wReg")}
+      <p class="xs mut" style="margin:12px 0 0">Tus datos se guardan en este dispositivo. <a href="${EF.CONFIG.privacyUrl}" target="_blank" rel="noopener">Política de privacidad</a></p>`,
       [{ label: "Empezar", act: "welcomeOk", cls: "pri" }], { onClose: () => { EF.S.settings.primerUso = false; EF.save(); } });
   }
   /* ---------- novedades y actualizaciones ---------- */
@@ -39,7 +45,7 @@
       [{ label: "¡Entendido!", act: "closeSheet", cls: "pri" }]);
   };
   const seen = EF.S.settings.seenBuild;
-  if (!EF.S.settings.primerUso && seen !== EF.BUILD) {
+  if (!EF.S.settings.primerUso && seen !== EF.BUILD && !EF.damaged && !autoev) {
     /* quien venía de una versión sin este aviso ve solo las novedades de la última */
     setTimeout(() => EF.showNews(seen == null ? EF.BUILD - 1 : seen), 400);
   }
@@ -61,7 +67,10 @@
   };
   A.updApply = () => { EF.flush(); const N = EF.native(); if (N && N.reloadApp) N.reloadApp(); else location.reload(); };
   A.updApk = () => { const N = EF.native(); if (N && N.openUrl) N.openUrl(EF.ui.apkUrl); EF.closeSheet(); };
-  A.updCheck = () => { const N = EF.native(); if (N && N.checkUpdates) { N.checkUpdates(); EF.toast("Buscando actualizaciones…"); } else EF.toast("Solo funciona en la app de Android"); };
+  A.updCheck = () => { const N = EF.native(); let v = {}; try { v = N && N.versions ? JSON.parse(N.versions()) : {}; } catch (e) { }
+    /* versión de Google Play: las actualizaciones se buscan en la tienda */
+    if (v.native && v.configured === false && N.openUrl) { N.openUrl(EF.CONFIG.playUrl); return; }
+    if (N && N.checkUpdates) { N.checkUpdates(); EF.toast("Buscando actualizaciones…"); } else EF.toast("Solo funciona en la app de Android"); };
   A.updNews = () => EF.showNews(null);
 
   A.wReg = (d, el) => { EF.S.settings.region = d.v; el.parentNode.querySelectorAll(".chip").forEach(x => x.setAttribute("aria-pressed", x === el)); };

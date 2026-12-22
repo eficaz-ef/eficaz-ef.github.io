@@ -1,9 +1,9 @@
 /* EFicaz · Notas de voz rápidas, calificaciones de la programación, informes para las familias y modo proyector */
 (function () {
   "use strict";
-  const { h, I, A, uid, iso, fmtCorto, fmtLargo, round1 } = EF;
+  const { h, I, A, uid, iso, fmtCorto, fmtLargo, round2 } = EF;
   const S = () => EF.S, U = EF.ui;
-  const fmtN = g => g == null ? "—" : String(round1(g)).replace(".", ",");
+  const fmtN = EF.fmtNota;
   const mean = L => { const v = L.filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   const wmean = L => { let sw = 0, sv = 0; L.forEach(([v, w]) => { if (v != null && w > 0) { sw += w; sv += v * w; } }); return sw ? sv / sw : null; };
 
@@ -44,7 +44,7 @@
   A.vStop = () => { if (U.vrec && U.vrec.r.state === "recording") U.vrec.r.stop(); };
   A.vDiscard = () => { if (U.vrec) { U.vrec.discard = true; if (U.vrec.r.state === "recording") U.vrec.r.stop(); } else EF.closeSheet(); };
   A.vOk = () => { const n = S().notes.find(x => x.id === U.vNote); if (n) { n.text = EF.fieldVal("vn-t").trim(); n.pin = !!EF.fieldVal("vn-pin"); EF.save(); } EF.closeSheet(); EF.toast("Nota de voz guardada"); EF.rerender(); };
-  A.vDel = () => { const id = U.vNote; S().notes = S().notes.filter(x => x.id !== id); EF.idb.del(id).catch(() => { }); EF.save(); EF.closeSheet(); EF.toast("Nota borrada"); EF.rerender(); };
+  A.vDel = () => { const id = U.vNote; EF.closeSheet(); EF.dropUndo("notes", id, "Nota borrada"); };
   A.notePlay = async d => {
     try {
       if (U.player) { U.player.pause(); URL.revokeObjectURL(U.player.src); U.player = null; }
@@ -81,7 +81,7 @@
     });
     return { units, rows, c };
   };
-  const gcell = g => `<td class="gc" style="${g == null ? "" : `color:${g < 5 ? "var(--rojo)" : "var(--tinta)"}`}">${fmtN(g)}${g == null ? "" : `<small>${EF.qual(g)}</small>`}</td>`;
+  const gcell = g => `<td class="gc" style="${g == null ? "" : `color:${EF.qual(g) === "IN" ? "var(--rojo)" : "var(--tinta)"}`}">${fmtN(g)}${g == null ? "" : `<small>${EF.qual(g)}</small>`}</td>`;
   EF.progGradesView = (p, sch) => {
     if (!p.classIds.length) return `<div class="panel">${EF.empty("evaluar", "Elige al menos una clase en «Resumen» para ver sus calificaciones.")}</div>`;
     const cid = p.classIds.includes(U.pgCls) ? U.pgCls : p.classIds[0]; U.pgCls = cid;
@@ -110,7 +110,9 @@
     const head = ws.addRow(["Alumno"].concat(G.units.map((u, i) => `SdA ${i + 1}. ${u.a.title}`), tris.map(t => `${t}.º trimestre`), ["Final", "Calificación"]));
     head.font = { bold: true, color: { argb: "FFFFFFFF" } }; head.eachCell(c => { c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E7A4F" } }; c.alignment = { wrapText: true, vertical: "middle" }; });
     head.height = 48;
-    G.rows.forEach(r => { const row = ws.addRow([r.s.name].concat(r.g.map(x => x == null ? null : round1(x)), tris.map(t => r.tri[t - 1] == null ? null : round1(r.tri[t - 1])), [r.fin == null ? null : round1(r.fin), r.fin == null ? "" : EF.QUAL[EF.qual(r.fin)]])); row.eachCell((c, k) => { if (k > 1 && typeof c.value === "number") { c.numFmt = "0.0"; if (c.value < 5) c.font = { color: { argb: "FFC23B2E" } }; } }); });
+    G.rows.forEach(r => { const row = ws.addRow([r.s.name].concat(r.g.map(x => x == null ? null : round2(x)), tris.map(t => r.tri[t - 1] == null ? null : round2(r.tri[t - 1])), [r.fin == null ? null : round2(r.fin), r.fin == null ? "" : EF.QUAL[EF.qual(r.fin)]])); row.eachCell((c, k) => { if (k > 1 && typeof c.value === "number") { c.numFmt = "0.00"; if (c.value < 5) c.font = { color: { argb: "FFC23B2E" } }; } });
+      /* si cambias la nota final a mano en Excel, la calificación se actualiza sola */
+      const nF = G.units.length + tris.length + 2, cF = row.getCell(nF), cQ = row.getCell(nF + 1), a = cF.address; cQ.value = { formula: `IF(${a}="","",IF(${a}<5,"Insuficiente",IF(${a}<6,"Suficiente",IF(${a}<7,"Bien",IF(${a}<9,"Notable","Sobresaliente")))))`, result: r.fin == null ? "" : EF.QUAL[EF.qual(r.fin)] }; });
     ws.getColumn(1).width = 28; for (let k = 2; k <= G.units.length + tris.length + 3; k++) ws.getColumn(k).width = 14;
     ws.views = [{ state: "frozen", xSplit: 1, ySplit: 4 }];
     const buf = await wb.xlsx.writeBuffer();
@@ -149,7 +151,7 @@
     return { ini, fin, perName, days, cnt, pct, tests, obs, posC, negC, grades };
   }
   function autoComment(s, D) {
-    const n = s.name.split(" ")[0], out = [];
+    const n = EF.nomPila(s.name), out = [];
     const pos = Object.entries(D.posC).sort((a, b) => b[1] - a[1]).map(x => x[0].toLowerCase());
     const neg = Object.entries(D.negC).sort((a, b) => b[1] - a[1]).map(x => x[0].toLowerCase());
     if (D.grades && D.grades.fin != null) { const q = EF.qual(D.grades.fin); out.push({ SB: `${n} ha tenido un trimestre excelente en Educación Física.`, NT: `${n} ha trabajado muy bien en Educación Física.`, BI: `${n} ha tenido una buena evolución en Educación Física.`, SU: `${n} ha alcanzado los aprendizajes básicos de Educación Física.`, IN: `${n} todavía no ha alcanzado los aprendizajes previstos en Educación Física y necesita más apoyo.` }[q].replace("un trimestre", D.perName.includes("Curso") ? "un curso" : "un trimestre")); }
@@ -191,7 +193,7 @@
     const spark = L => { if (L.length < 2) return ""; const vs = L.map(x => +x.val), mn = Math.min(...vs), mx = Math.max(...vs), W = 90, H = 22; return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><polyline fill="none" stroke="#1E7A4F" stroke-width="2" points="${vs.map((v, i) => `${(i / (vs.length - 1) * (W - 4) + 2).toFixed(1)},${(H - 3 - (mx === mn ? .5 : (v - mn) / (mx - mn)) * (H - 6)).toFixed(1)}`).join(" ")}"/></svg>`; };
     return `<section class="rp-page"><div class="rp-h"><img src="img/icono-160.png" alt=""><div><h1>Informe de Educación Física</h1><p>${h(D.perName)}${st.centro ? " · " + h(st.centro) : ""}</p></div></div>
       <div class="rp-id"><span><b>Alumno/a:</b> ${h(s.name)}</span><span><b>Clase:</b> ${h(c.name)} (${EF.cursoTxt(c.curso, true)})</span><span><b>Periodo:</b> ${fmtCorto(D.ini)} – ${fmtCorto(D.fin)}</span><span><b>Docente:</b> ${h(st.nombre || "")}</span></div>
-      ${inc.notas ? `<h2>Calificación</h2>${D.grades ? `${D.grades.fin != null ? `<div class="rp-big"><span class="rp-badge" style="background:${D.grades.fin < 5 ? "#C23B2E" : "#1E7A4F"}">${fmtN(D.grades.fin)}</span><div><b style="font-size:13pt">${EF.QUAL[EF.qual(D.grades.fin)]}</b><br><small>Calculada a partir de ${h(D.grades.basis)}</small></div></div>` : ""}
+      ${inc.notas ? `<h2>Calificación</h2>${D.grades ? `${D.grades.fin != null ? `<div class="rp-big"><span class="rp-badge" style="background:${EF.qual(D.grades.fin) === "IN" ? "#C23B2E" : "#1E7A4F"}">${fmtN(D.grades.fin)}</span><div><b style="font-size:13pt">${EF.QUAL[EF.qual(D.grades.fin)]}</b><br><small>Calculada a partir de ${h(D.grades.basis)}</small></div></div>` : ""}
         ${D.grades.rows.length ? `<table><thead><tr><th>${h(D.grades.how)}</th><th style="width:70px">Nota</th><th style="width:110px">Calificación</th></tr></thead><tbody>${D.grades.rows.map(r => `<tr><td>${h(r.name)}</td><td>${fmtN(r.g)}</td><td class="q">${EF.QUAL[EF.qual(r.g)]}</td></tr>`).join("")}</tbody></table>` : ""}` : `<p><small>Aún no hay evaluaciones en este periodo.</small></p>`}` : ""}
       ${inc.asis ? `<h2>Asistencia y participación</h2><div class="rp-kpi"><div><b>${D.pct == null ? "—" : D.pct + " %"}</b><small>asistencia (${D.days} días con lista)</small></div><div><b>${(D.cnt.F || 0) + (D.cnt.J || 0)}</b><small>faltas (${D.cnt.J || 0} justificadas)</small></div><div><b>${D.cnt.S || 0}</b><small>días sin ropa deportiva</small></div></div>
         ${(D.cnt.R || D.cnt.L) ? `<p style="margin-top:6px"><small>${D.cnt.R ? `Retrasos: ${D.cnt.R}. ` : ""}${D.cnt.L ? `Días sin practicar por lesión o molestia: ${D.cnt.L}.` : ""}</small></p>` : ""}
@@ -208,19 +210,21 @@
   function rpSheet() {
     const R = U.rp, c = EF.cls(R.c), s = R.s ? EF.stu(c, R.s) : null;
     const D = s ? reportData(c, s, R.per) : null;
-    EF.sheet(s ? "Informe de " + s.name.split(" ")[0] : "Informes de " + c.name, `<label class="f"><span>Periodo</span></label>${EF.chipsHtml([["t1", "1.er trimestre"], ["t2", "2.º trimestre"], ["t3", "3.er trimestre"], ["curso", "Curso"]], R.per, "rpPer")}
+    EF.sheet(s ? "Informe de " + EF.nomPila(s.name) : "Informes de " + c.name, `<label class="f"><span>Periodo</span></label>${EF.chipsHtml([["t1", "1.er trimestre"], ["t2", "2.º trimestre"], ["t3", "3.er trimestre"], ["curso", "Curso"]], R.per, "rpPer")}
       <label class="f" style="margin-top:12px"><span>Incluir</span></label>
       <label class="check"><input type="checkbox" id="rp-notas" checked> Calificación</label><label class="check"><input type="checkbox" id="rp-asis" checked> Asistencia y registro diario</label><label class="check"><input type="checkbox" id="rp-pruebas" checked> Pruebas físicas</label><label class="check"><input type="checkbox" id="rp-com" checked> Comentario del docente</label>
       ${s ? `<label class="f" style="margin-top:10px"><span>Comentario (se propone a partir de sus datos; cámbialo si quieres)</span><textarea class="in" id="rp-c" rows="6">${h((S().reports || {})[s.id + "|" + R.per] || autoComment(s, D))}</textarea></label>`
         : `<p class="sm mut" style="margin-top:8px">Se genera un informe por alumno, en páginas separadas, con un comentario automático a partir de sus datos. Para cambiar el comentario de alguien, abre su ficha y genera su informe: el texto que guardes allí se usa también aquí.</p>`}`,
       [{ label: "Cancelar", act: "closeSheet" }, { label: s ? "Crear PDF" : `Crear PDF (${c.students.length})`, act: "rpGo", cls: "pri" }]);
   }
-  A.rpPer = d => { const t = document.getElementById("rp-c"); if (t && U.rp.s) { S().reports = S().reports || {}; } U.rp.per = U.rpPer = d.v; rpSheet(); };
+  /* el comentario solo se guarda si lo has cambiado: así el automático sigue al día */
+  const rpKeep = () => { const t = document.getElementById("rp-c"), R = U.rp; if (!t || !R.s) return; S().reports = S().reports || {}; const c = EF.cls(R.c), s = EF.stu(c, R.s), k = R.s + "|" + R.per; if (!t.value.trim() || t.value === autoComment(s, reportData(c, s, R.per))) delete S().reports[k]; else S().reports[k] = t.value; EF.save(); };
+  A.rpPer = d => { rpKeep(); U.rp.per = U.rpPer = d.v; rpSheet(); };
   A.rpGo = () => {
     const R = U.rp, c = EF.cls(R.c), inc = { notas: EF.fieldVal("rp-notas"), asis: EF.fieldVal("rp-asis"), pruebas: EF.fieldVal("rp-pruebas"), com: EF.fieldVal("rp-com") };
     S().reports = S().reports || {};
     const studs = R.s ? [EF.stu(c, R.s)] : EF.sortStu(c);
-    if (R.s) { const t = EF.fieldVal("rp-c"); S().reports[R.s + "|" + R.per] = t; EF.save(); }
+    rpKeep();
     const pages = studs.map(s => { const D = reportData(c, s, R.per); const com = S().reports[s.id + "|" + R.per] || autoComment(s, D); return reportPage(c, s, D, com, inc); }).join("");
     EF.closeSheet();
     EF.printDoc(RPT_CSS + `@page{size:A4;margin:0}`, `<div class="rp">${pages}</div>`, R.s ? "Informe " + EF.stu(c, R.s).name : "Informes " + c.name);
@@ -232,14 +236,14 @@
   /* sesión de hoy (la próxima o la que está en curso) */
   function todaySessions() {
     const d = iso(), w = EF.dow(d), st = S().settings; if (w > 5) return [];
-    return st.slots.filter(sl => !sl.recreo).map(sl => { const k = d + "_" + sl.id, s = S().sessions[k] || {}; const cid = s.classId !== undefined ? s.classId : (st.horario[w] || {})[sl.id]; return { key: k, sl, s, cid }; }).filter(x => x.cid || (x.s.games && x.s.games.length));
+    return st.slots.filter(sl => !sl.recreo).map(sl => { const k = EF.sesKey(d, sl.id), s = S().sessions[k] || {}; const cid = s.classId !== undefined ? s.classId : (st.horario[w] || {})[sl.id]; return { key: k, sl, s, cid }; }).filter(x => x.cid || (x.s.games && x.s.games.length));
   }
   A.pjPick = () => {
     const L = todaySessions();
     if (!L.length) { EF.sheet("Modo proyector", `<p>Hoy no hay sesiones en tu agenda. Puedes proyectar una sesión generada en Juegos › Generar sesión o abrir cualquier sesión de la agenda y pulsar «Proyectar».</p>`, [{ label: "Cerrar", act: "closeSheet" }, { label: "Ir a Generar sesión", act: "go", to: "juegos/sesion", cls: "pri" }]); return; }
     EF.sheet("¿Qué sesión proyectas?", `<ul class="list">${L.map(x => `<li class="tap" data-act="pjStart" data-k="${x.key}"><div class="grow"><div class="t">${h(x.sl.start)} · ${h((EF.cls(x.cid) || {}).name || "Sin clase")}</div><div class="s">${h(x.s.title || "Sin título")} · ${(x.s.games || []).length} juegos</div></div>${I("right")}</li>`).join("")}</ul>`);
   };
-  A.pjStart = d => { const s = S().sessions[d.k] || {}; const [day, slot] = d.k.split("_"); const w = EF.dow(day); const cid = s.classId !== undefined ? s.classId : (S().settings.horario[w] || {})[slot]; EF.projector({ title: s.title, games: s.games || [], classId: cid, sdaId: s.sdaId, sdaN: s.sdaN, day }); };
+  A.pjStart = d => { const s = S().sessions[d.k] || {}; const [day, slot] = EF.sesSplit(d.k); const w = EF.dow(day); const cid = s.classId !== undefined ? s.classId : (S().settings.horario[w] || {})[slot]; EF.projector({ title: s.title, games: s.games || [], classId: cid, sdaId: s.sdaId, sdaN: s.sdaN, day }); };
   /* abre el proyector con { title, games:[ids], classId, sdaId, sdaN, day } */
   EF.projector = cfg => {
     const games = (cfg.games || []).map(id => EF.gameOrRest(id)).filter(Boolean);

@@ -124,13 +124,14 @@
     ivPhase();
     tick(ivTick, 100);
   };
-  function ivPhase() {
+  function ivPhase(silent) {
     const R = T.ivRun, p = R.seq[R.i], v = T.iv, nx = R.seq[R.i + 1];
     const st = document.getElementById("stage"); st.className = "stage " + p[0];
-    EF.stageBody(`<div class="phase">${p[1]}</div><div class="big clock" id="iv-t">${p[2]}</div>
+    EF.stageBody(`<div class="phase">${p[1]}</div><div class="big clock" id="iv-t">${R.paused ? Math.ceil(R.paused / 1000) : silent ? Math.max(0, Math.ceil((R.end - Date.now()) / 1000)) : p[2]}</div>
       <p class="phase" style="font-size:24px">${p[3] ? `Repetición ${p[3]} de ${v.rounds}${v.sets > 1 ? ` · serie ${p[4]} de ${v.sets}` : ""}` : "&nbsp;"}</p>
       <p class="mut" style="text-align:center">${nx ? "Después: " + nx[1].toLowerCase() + " " + nx[2] + " s" : "Último intervalo"}</p>
       <div class="row" style="justify-content:center;margin-top:auto"><button class="btn pri" style="min-width:150px;min-height:60px;font-size:20px" data-act="ivPause">${I(R.paused ? "play" : "pause")}${R.paused ? "Seguir" : "Pausa"}</button><button class="btn" style="min-height:60px" data-act="ivSkip">Saltar</button><button class="btn" style="min-height:60px" data-act="ivStop">${I("x")}Parar</button></div>`);
+    if (silent) return;
     if (p[0] === "work") { EF.beep(1500, 0.3); EF.vibrate(250); } else EF.beep(600, 0.3);
   }
   function ivTick() {
@@ -145,8 +146,8 @@
       R.end = Date.now() + R.seq[R.i][2] * 1000; ivPhase();
     }
   }
-  A.ivPause = () => { const R = T.ivRun; if (R.paused) { R.end = Date.now() + R.paused; R.paused = 0; } else R.paused = R.end - Date.now(); ivPhase(); };
-  A.ivSkip = () => { T.ivRun.end = Date.now(); };
+  A.ivPause = () => { const R = T.ivRun; if (R.paused) { R.end = Date.now() + R.paused; R.paused = 0; } else R.paused = Math.max(1, R.end - Date.now()); ivPhase(true); };
+  A.ivSkip = () => { T.ivRun.end = Date.now(); T.ivRun.paused = 0; ivTick(); };
   A.ivStop = () => { T.ivRun = null; document.getElementById("stage").className = "stage"; ivConfig(); };
   A.ivBack = () => ivConfig();
 
@@ -166,7 +167,7 @@
     EF.stageBody(`${head}<div class="big clock" style="font-size:clamp(64px,18vw,130px);margin:8px 0" id="mc-t">${fmtTime(m.run ? Date.now() - m.start : (m.stop || 0), true)}</div>
       <div class="row" style="justify-content:center;margin-bottom:12px">${m.run ? `<button class="btn" data-act="mcStop">${I("pause")}Terminar</button>` : (m.done ? `<button class="btn pri" data-act="mcSave">${I("check")}Guardar como prueba física</button>` : `<button class="btn pri" style="min-width:160px;min-height:56px;font-size:20px" data-act="mcGo">${I("play")}Salida</button>`)}</div>
       <p class="mut sm" style="text-align:center;margin:0 0 10px">${m.run ? "Toca a cada alumno cuando pase por meta." : m.done ? "Resultados: último tiempo de cada alumno." : "Pulsa «Salida» y toca a cada alumno al cruzar la línea."}</p>
-      <div class="runners">${L.map(s => { const r = m.rec[s.id] || []; const fin = m.target && r.length >= m.target; return `<button class="runner ${fin ? "fin" : ""}" data-act="mcHit" data-s="${s.id}" ${m.run && !fin ? "" : "disabled"}>${h(s.name.split(" ")[0])}<small>${r.length ? fmtTime(r[r.length - 1], true) : "—"}</small>${r.length ? `<span class="xs">${r.length} v.</span>` : ""}</button>`; }).join("")}</div>`);
+      <div class="runners">${L.map(s => { const r = m.rec[s.id] || []; const fin = m.target && r.length >= m.target; return `<button class="runner ${fin ? "fin" : ""}" data-act="mcHit" data-s="${s.id}" ${m.run && !fin ? "" : "disabled"}>${h(EF.nomPila(s.name))}<small>${r.length ? fmtTime(r[r.length - 1], true) : "—"}</small>${r.length ? `<span class="xs">${r.length} v.</span>` : ""}</button>`; }).join("")}</div>`);
   }
   function mcTick() { const el = document.getElementById("mc-t"); if (el && T.mc.run) el.textContent = fmtTime(Date.now() - T.mc.start, true); }
   A.mcCls = (d, el) => { U.classId = el.value; T.mc = { classId: el.value, mode: "vueltas", target: T.mc.target, run: false, rec: {} }; mcDraw(); };
@@ -284,11 +285,11 @@
   function sesDraw() {
     const R = T.ses, g = R.games[R.i], nx = R.games[R.i + 1];
     EF.stageBody(`<p class="mut" style="text-align:center;margin:0">Juego ${R.i + 1} de ${R.games.length} · ${h(g.cat)}</p><div class="phase" style="font-size:36px;margin-top:6px">${h(g.name)}</div>
-      <div class="big clock" id="ses-t" style="font-size:clamp(80px,22vw,170px)"></div><p style="text-align:center;max-width:60ch;margin:0 auto">${h(g.desc)}</p>
+      <div class="big clock" id="ses-t" style="font-size:clamp(80px,22vw,170px)">${fmtTime((R.paused || Math.max(0, R.end - Date.now())) + 999)}</div><p style="text-align:center;max-width:60ch;margin:0 auto">${h(g.desc)}</p>
       <p class="mut" style="text-align:center;margin-top:14px">${nx ? "Después: " + h(nx.name) : "Último juego"}</p>
       <div class="row" style="justify-content:center;margin-top:auto"><button class="btn pri" data-act="sesTPause">${I(R.paused ? "play" : "pause")}${R.paused ? "Seguir" : "Pausa"}</button><button class="btn" data-act="sesTNext">Siguiente juego</button></div>`);
   }
-  A.sesTPause = () => { const R = T.ses; if (R.paused) { R.end = Date.now() + R.paused; R.paused = 0; } else R.paused = R.end - Date.now(); sesDraw(); };
+  A.sesTPause = () => { const R = T.ses; if (R.paused) { R.end = Date.now() + R.paused; R.paused = 0; } else R.paused = Math.max(1, R.end - Date.now()); sesDraw(); };
   A.sesTNext = () => { T.ses.end = Date.now(); T.ses.paused = 0; };
 
   /* ================= RULETA ================= */
@@ -299,7 +300,7 @@
     tools().innerHTML = "";
     ruItems(); ruDraw();
   }
-  function ruItems() { const r = T.ru, c = EF.activeClass(); r.items = r.src === "clase" && c ? EF.presentes(c).map(s => s.name.split(" ")[0] + (s.name.split(" ")[1] ? " " + s.name.split(" ")[1][0] + "." : "")) : r.txt.split("\n").map(x => x.trim()).filter(Boolean); }
+  function ruItems() { const r = T.ru, c = EF.activeClass(); r.items = r.src === "clase" && c ? EF.presentes(c).map(s => EF.nomCorto(s.name)) : r.txt.split("\n").map(x => x.trim()).filter(Boolean); }
   function ruDraw() {
     const r = T.ru;
     EF.stageBody(`<div class="row" style="justify-content:center"><div class="seg">${[["clase", "Alumnado"], ["texto", "Mi lista"]].map(x => `<button data-act="ruSrc" data-v="${x[0]}" aria-pressed="${r.src === x[0]}">${x[1]}</button>`).join("")}</div>${r.src === "clase" && S().classes.length ? `<select class="in" style="width:auto" data-ch="ruCls">${S().classes.map(x => `<option value="${x.id}" ${x.id === (EF.activeClass() || {}).id ? "selected" : ""}>${h(x.name)}</option>`).join("")}</select>` : ""}</div>

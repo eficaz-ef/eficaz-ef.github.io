@@ -5,5 +5,7 @@
 window.EF = window.EF || {};
 EF.CONFIG = Object.assign(EF.CONFIG || {}, {
   webUrl: "https://eficaz-ef.github.io",
+  privacyUrl: "https://eficaz-ef.github.io/privacidad.html",
+  playUrl: "https://play.google.com/store/apps/details?id=es.eficaz.app",
   googleClientId: "435074626392-h72fu0tmbjlp0s5p6ljjbbmcqie23n75.apps.googleusercontent.com"
 });

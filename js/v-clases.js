@@ -21,7 +21,7 @@
     const L = S().classes;
     return `<div class="head"><h2>Mis clases</h2><button class="btn pri" data-act="clsNew">${I("plus")}Nueva clase</button></div>
       ${L.length ? `<div class="panel"><ul class="list">${L.map(c => {
-        const alerts = c.students.filter(s => s.med).length;
+        const alerts = c.students.filter(s => s.med || s.alerg).length;
         return `<li class="tap" data-act="go" data-to="clases/lista/${c.id}"><span class="avatar" style="background:${c.color};color:${EF.textOn(c.color)}">${h(EF.initials(c.name))}</span>
         <div class="grow"><div class="t">${h(c.name)}</div><div class="s">${c.curso ? EF.cursoTxt(c.curso, true) + " · " : ""}${c.students.length} alumnos${alerts ? ` · ${alerts} con avisos de salud` : ""}</div></div>${I("right")}</li>`;
       }).join("")}</ul></div>` : `<div class="panel">${EF.empty("clases", "Crea tus grupos (por ejemplo «3.º A») y pega la lista de alumnado. Después podrás pasar lista, hacer equipos y evaluar.", `<button class="btn pri" data-act="clsNew">Crear la primera clase</button>`)}</div>`}`;
@@ -51,7 +51,7 @@
       <div class="row" style="margin-bottom:14px"><button class="btn sm" data-act="go" data-to="clases/asistencia">${I("check")}Pasar lista</button><button class="btn sm" data-act="go" data-to="clases/equipos">${I("team")}Hacer equipos</button><button class="btn sm" data-act="go" data-to="evaluar/registro">${I("evaluar")}Registro diario</button></div>
       <div class="panel"><div class="head"><h3>Alumnado (${c.students.length})</h3>${c.students.length ? `<button class="btn sm" data-act="rpOpen" data-c="${c.id}">${I("down")}Informes</button>` : ""}<button class="btn sm" data-act="stuAdd">${I("plus")}Añadir</button></div>
       ${L.length ? `<ul class="list">${L.map(s => `<li class="tap" data-act="go" data-to="clases/lista/${c.id}/${s.id}"><span class="avatar">${h(EF.initials(s.name))}</span>
-        <div class="grow"><div class="t">${h(s.name)}</div><div class="s">${s.g === "F" ? "Chica" : s.g === "M" ? "Chico" : "—"} · nivel ${LVL[(s.lvl || 2) - 1][1].toLowerCase()}</div></div>${s.med ? `<span title="${h(s.med)}">${I("alert", "alert-ico")}</span>` : ""}${I("right")}</li>`).join("")}</ul>` : EF.empty("clases", "Añade a tu alumnado pegando la lista.", `<button class="btn pri" data-act="stuAdd">Añadir alumnado</button>`)}</div>
+        <div class="grow"><div class="t">${h(s.name)}</div><div class="s">${s.g === "F" ? "Chica" : s.g === "M" ? "Chico" : "—"} · nivel ${LVL[(s.lvl || 2) - 1][1].toLowerCase()}</div></div>${EF.medBtn(c, s)}${I("right")}</li>`).join("")}</ul>` : EF.empty("clases", "Añade a tu alumnado pegando la lista.", `<button class="btn pri" data-act="stuAdd">Añadir alumnado</button>`)}</div>
       ${c.avoid && c.avoid.length ? `<div class="panel"><h3>Parejas que conviene separar</h3><ul class="list">${c.avoid.map((p, i) => `<li><div class="grow">${h((EF.stu(c, p[0]) || {}).name)} y ${h((EF.stu(c, p[1]) || {}).name)}</div><button class="ibtn" data-act="avoidDel" data-i="${i}" aria-label="Quitar">${I("x")}</button></li>`).join("")}</ul></div>` : ""}`;
   }
   A.clsEdit = () => {
@@ -63,9 +63,14 @@
   };
   A.clsColor = (d, el) => { EF.activeClass().color = d.v; el.parentNode.querySelectorAll(".chip").forEach(x => { x.setAttribute("aria-pressed", x === el); x.textContent = x === el ? "✓" : ""; }); };
   A.clsSave = () => { const c = EF.activeClass(); c.name = EF.fieldVal("ce-n").trim() || c.name; c.curso = +EF.fieldVal("ce-c"); EF.save(); EF.closeSheet(); EF.rerender(); };
-  A.clsDel = () => { const c = EF.activeClass(); EF.closeSheet(); EF.confirm("Borrar clase", `Se borrará «${h(c.name)}» con su alumnado, pase de lista y evaluaciones. No se puede deshacer.`, "Borrar", () => {
+  A.clsDel = () => { const c = EF.activeClass(); EF.closeSheet(); EF.confirm("Borrar clase", `Se borrará «${h(c.name)}» con su alumnado y todo lo suyo: pase de lista, evaluaciones, registro, pruebas físicas, equipos y comentarios. Las sesiones de la agenda se quedan. No se puede deshacer.`, "Borrar", () => {
     S().classes = S().classes.filter(x => x.id !== c.id); delete S().att[c.id];
+    S().obs.filter(o => o.classId === c.id && o.audio).forEach(o => EF.audioDrop(o.id));
     S().evals = S().evals.filter(e => e.classId !== c.id); S().obs = S().obs.filter(o => o.classId !== c.id);
+    EF.purgeStu(c.students.map(s => s.id)); S().testRes = S().testRes.filter(r => r.classId !== c.id); S().teamHist = S().teamHist.filter(t => t.classId !== c.id);
+    Object.values(S().settings.horario).forEach(H => Object.keys(H).forEach(k => { if (H[k] === c.id) delete H[k]; }));
+    Object.values(S().sessions).forEach(x => { if (x.classId === c.id) delete x.classId; });
+    S().sdas.forEach(a => { a.classIds = (a.classIds || []).filter(x => x !== c.id); }); S().progs.forEach(p => { p.classIds = (p.classIds || []).filter(x => x !== c.id); });
     EF.save(); EF.go("clases/lista");
   }, true); };
   A.stuAdd = () => EF.sheet("Añadir alumnado", `<label class="f"><span>Nombres (uno por línea)</span><textarea class="in" id="sa-n" rows="8" autofocus></textarea></label>`, [{ label: "Cancelar", act: "closeSheet" }, { label: "Añadir", act: "stuAddOk", cls: "pri" }]);
@@ -83,7 +88,7 @@
     const evs = S().evals.filter(e => e.classId === cid).map(e => ({ e, g: EF.gradeOf(e, sid) })).filter(x => x.g != null);
     const tests = S().tests.map(t => ({ t, r: S().testRes.filter(r => r.testId === t.id && r.stuId === sid).sort((a, b) => a.date.localeCompare(b.date)) })).filter(x => x.r.length);
     return `<div class="head"><button class="ibtn" data-act="go" data-to="clases/lista/${cid}" aria-label="Volver">${I("left")}</button><h2 class="grow">${h(s.name)}</h2></div>
-      ${s.med ? `<div class="panel" style="border-color:var(--rojo);border-width:2px"><div class="row nw">${I("alert", "alert-ico")}<b>Aviso de salud</b></div><p style="margin:6px 0 0">${h(s.med)}</p>${s.alerg ? `<p class="sm mut" style="margin:4px 0 0">Alergias: ${h(s.alerg)}</p>` : ""}</div>` : ""}
+      ${s.med || s.alerg ? `<div class="panel" style="border-color:var(--rojo);border-width:2px"><div class="row nw">${I("alert", "alert-ico")}<b>Aviso de salud</b></div>${s.med ? `<p style="margin:6px 0 0">${h(s.med)}</p>` : ""}${s.alerg ? `<p class="sm mut" style="margin:4px 0 0">Alergias: ${h(s.alerg)}</p>` : ""}</div>` : ""}
       <div class="panel"><h3>Datos</h3>
       <label class="f"><span>Nombre</span><input class="in" value="${h(s.name)}" data-ch="stuSet" data-k="name"></label>
       <label class="f"><span>Género (para equipos mixtos)</span></label>${EF.chipsHtml([["F", "Chica"], ["M", "Chico"], ["", "Sin indicar"]], s.g, "stuG")}
@@ -95,14 +100,28 @@
       <div class="panel"><h3>Asistencia</h3><p class="sm mut">${days} días con pase de lista.</p><div class="chips">${ATT.map(a => `<span class="tag c" style="--tc:${a[2]}">${a[1]}: ${cnt[a[0]] || 0}</span>`).join("")}</div></div>
       <div class="panel"><div class="head"><h3>Registro diario</h3><span class="tag c" style="--tc:var(--verde)">+${pos}</span><span class="tag c" style="--tc:var(--rojo)">−${neg}</span></div>
       ${obs.length ? `<ul class="list">${obs.slice(0, 20).map(o => `<li><div class="grow"><div class="sm"><b>${h(o.cat)}</b>${o.stuId ? "" : ` <span class="tag">toda la clase</span>`}${o.note ? " · " + h(o.note) : ""}${o.crit ? ` <span class="code">${o.crit}</span>` : ""}</div><div class="s">${fmtCorto(EF.obsDay(o))}${o.audio ? " · nota de voz" : ""}</div></div>${o.audio ? `<button class="ibtn" data-act="obsPlay" data-id="${o.id}" aria-label="Escuchar nota de voz">${I("play")}</button>` : ""}</li>`).join("")}</ul>` : `<p class="mut sm">Sin anotaciones.</p>`}</div>
-      <div class="panel"><h3>Evaluaciones</h3>${evs.length ? `<ul class="list">${evs.map(x => { const q = EF.qual(x.g); return `<li class="tap" data-act="go" data-to="evaluar/evaluaciones/${x.e.id}"><div class="grow"><div class="t">${h(x.e.title)}</div><div class="s">${fmtCorto(x.e.date)}</div></div><b class="n-${q}">${EF.round1(x.g).toString().replace(".", ",")} ${q}</b></li>`; }).join("")}</ul>` : `<p class="mut sm">Aún sin evaluar.</p>`}</div>
+      <div class="panel"><h3>Evaluaciones</h3>${evs.length ? `<ul class="list">${evs.map(x => { const q = EF.qual(x.g); return `<li class="tap" data-act="go" data-to="evaluar/evaluaciones/${x.e.id}"><div class="grow"><div class="t">${h(x.e.title)}</div><div class="s">${fmtCorto(x.e.date)}</div></div><b class="n-${q}">${EF.fmtNota(x.g)} ${q}</b></li>`; }).join("")}</ul>` : `<p class="mut sm">Aún sin evaluar.</p>`}</div>
       <div class="panel"><h3>Pruebas físicas</h3>${tests.length ? `<ul class="list">${tests.map(x => { const last = x.r[x.r.length - 1], prev = x.r[x.r.length - 2]; const better = prev ? (x.t.higher ? last.val > prev.val : last.val < prev.val) : null; return `<li><div class="grow"><div class="t">${h(x.t.name)}</div><div class="s">${x.r.length} registros · último ${fmtCorto(last.date)}</div></div><b>${String(last.val).replace(".", ",")} ${h(x.t.unit)}</b>${better === null ? "" : `<span class="tag c" style="--tc:${better ? "var(--verde)" : "var(--rojo)"}">${better ? "mejora" : "baja"}</span>`}</li>`; }).join("")}</ul>` : `<p class="mut sm">Sin registros.</p>`}</div>`;
   }
+  /* el aviso de salud no queda a la vista: solo el icono, y el texto al tocarlo */
+  EF.medBtn = (c, s) => s.med || s.alerg ? `<button class="ibtn med-b" data-act="medShow" data-c="${c.id}" data-s="${s.id}" aria-label="Ver el aviso de salud de ${h(s.name)}">${I("alert", "alert-ico")}</button>` : "";
+  A.medShow = d => { const s = EF.stu(EF.cls(d.c), d.s); if (s) EF.sheet("Aviso de salud", `<p><b>${h(s.name)}</b></p>${s.med ? `<p>${h(s.med)}</p>` : ""}${s.alerg ? `<p>Alergias: ${h(s.alerg)}</p>` : ""}`, [{ label: "Cerrar", act: "closeSheet", cls: "pri" }]); };
+  /* D2: borra todo lo que queda de unos alumnos en el resto de la app */
+  EF.purgeStu = ids => {
+    const X = new Set(ids), st = S();
+    st.evals.forEach(e => ["scores", "self", "notes", "anec"].forEach(k => { if (e[k]) ids.forEach(id => delete e[k][id]); }));
+    st.obs.filter(o => X.has(o.stuId) && o.audio).forEach(o => EF.audioDrop(o.id));
+    st.obs = st.obs.filter(o => !X.has(o.stuId)); st.testRes = st.testRes.filter(r => !X.has(r.stuId));
+    Object.values(st.att).forEach(A0 => Object.values(A0).forEach(reg => ids.forEach(id => delete reg[id])));
+    Object.keys(st.reports || {}).forEach(k => { if (X.has(k.split("|")[0])) delete st.reports[k]; });
+    st.classes.forEach(c => { c.avoid = (c.avoid || []).filter(p => !X.has(p[0]) && !X.has(p[1])); });
+    st.teamHist.forEach(t => { t.teams = t.teams.map(q => q.filter(id => !X.has(id))); });
+  };
   const curStu = () => EF.stu(EF.activeClass(), U.stuId);
   A.stuSet = (d, el) => { curStu()[d.k] = el.value; EF.save(); if (d.k === "med") EF.rerender(); };
   A.stuG = (d, el) => { curStu().g = d.v; EF.save(); el.parentNode.querySelectorAll(".chip").forEach(x => x.setAttribute("aria-pressed", x === el)); };
   A.stuL = (d, el) => { curStu().lvl = +d.v; EF.save(); el.parentNode.querySelectorAll(".chip").forEach(x => x.setAttribute("aria-pressed", x === el)); };
-  A.stuDel = () => { const c = EF.activeClass(), s = curStu(); EF.confirm("Quitar alumno", `¿Quitar a ${h(s.name)} de ${h(c.name)}?`, "Quitar", () => { c.students = c.students.filter(x => x.id !== s.id); EF.save(); EF.go("clases/lista/" + c.id); }, true); };
+  A.stuDel = () => { const c = EF.activeClass(), s = curStu(); EF.confirm("Quitar alumno", `Se borrará a ${h(s.name)} de ${h(c.name)} con sus notas, faltas, registro, pruebas físicas y comentarios. No se puede deshacer.`, "Quitar", () => { c.students = c.students.filter(x => x.id !== s.id); EF.purgeStu([s.id]); EF.save(); EF.go("clases/lista/" + c.id); }, true); };
   A.avoidNew = () => { const c = EF.activeClass(), s = curStu(); EF.sheet("Separar en los equipos", `<p class="sm mut">Elige con quién no debe coincidir ${h(s.name)} al hacer equipos.</p><ul class="list">${EF.sortStu(c).filter(x => x.id !== s.id).map(x => `<li class="tap" data-act="avoidOk" data-id="${x.id}"><div class="grow">${h(x.name)}</div></li>`).join("")}</ul>`); };
   A.avoidOk = d => { const c = EF.activeClass(); c.avoid = c.avoid || []; c.avoid.push([U.stuId, d.id]); EF.save(); EF.closeSheet(); EF.toast("Se tendrá en cuenta al hacer equipos"); };
 
@@ -119,7 +138,7 @@
       <div class="row"><b class="grow">${pres} de ${L.length} presentes</b>${ATT.map(a => n(a[0]) ? `<span class="tag c" style="--tc:${a[2]}">${a[0]} ${n(a[0])}</span>` : "").join("")}</div>
       <div class="row" style="margin-top:10px"><button class="btn sm" data-act="attAll">${I("check")}Todos presentes</button></div>
       <p class="xs mut" style="margin:8px 0 0">${ATT.map(a => `<b>${a[0]}</b> ${a[1].toLowerCase()}`).join(" · ")}</p></div>
-      <div class="panel"><ul class="list">${L.map(s => `<li><span class="avatar">${h(EF.initials(s.name))}</span><div class="grow"><div class="t">${h(s.name)}</div>${s.med ? `<div class="s" style="color:var(--rojo)">${h(s.med)}</div>` : ""}</div>
+      <div class="panel"><ul class="list att-list">${L.map(s => `<li><span class="avatar">${h(EF.initials(s.name))}</span><div class="grow"><div class="t">${h(s.name)}</div></div>${EF.medBtn(c, s)}
         <div class="att">${ATT.map(a => `<button style="--ac:${a[2]}" data-act="attSet" data-s="${s.id}" data-v="${a[0]}" aria-pressed="${reg[s.id] === a[0]}" aria-label="${a[1]}">${a[0]}</button>`).join("")}</div></li>`).join("")}</ul></div>`;
   }
   A.attCls = (d, el) => { U.classId = el.value; EF.rerender(); };
@@ -130,7 +149,11 @@
     if (reg[d.s] === d.v) delete reg[d.s]; else reg[d.s] = d.v;
     EF.save(); EF.rerender();
   };
-  A.attAll = () => { const c = EF.activeClass(); S().att[c.id] = S().att[c.id] || {}; S().att[c.id][U.attDay || iso()] = {}; EF.save(); EF.toast("Pase de lista guardado"); EF.rerender(); };
+  A.attAll = () => {
+    const c = EF.activeClass(), day = U.attDay || iso(), A0 = S().att[c.id] = S().att[c.id] || {}, prev = A0[day], n = Object.keys(prev || {}).length;
+    const go = () => { A0[day] = {}; EF.save(); EF.rerender(); if (n) EF.toastUndo("Todos presentes", () => { (S().att[c.id] = S().att[c.id] || {})[day] = prev; }); else EF.toast("Pase de lista guardado"); };
+    if (n) EF.confirm("¿Todos presentes?", `Este día ya tienes <b>${n} ${n === 1 ? "anotación" : "anotaciones"}</b> (faltas, retrasos, lesiones…). Se borrarán.`, "Borrarlas y poner a todos", go, true); else go();
+  };
 
   /* ================= EQUIPOS ================= */
   const MODES = [["azar", "Al azar"], ["nivel", "Por nivel"], ["genero", "Mixtos"], ["ambos", "Nivel y mixtos"]];
@@ -190,5 +213,5 @@
     return L.length ? L.map(x => { const c = EF.cls(x.classId); return c ? `<div class="panel"><div class="head"><h3>${h(c.name)} · ${fmtLargo(x.date)}</h3><span class="tag">${(MODES.find(m => m[0] === x.mode) || ["", ""])[1]}</span><button class="ibtn" data-act="histDel" data-id="${x.id}" aria-label="Borrar">${I("trash")}</button></div><div class="teams">${x.teams.map((t, i) => teamCard(c, t, i)).join("")}</div></div>` : ""; }).join("")
       : `<div class="panel">${EF.empty("team", "Los equipos que guardes aparecerán aquí para repetirlos otro día.")}</div>`;
   }
-  A.histDel = d => { S().teamHist = S().teamHist.filter(x => x.id !== d.id); EF.save(); EF.rerender(); };
+  A.histDel = d => EF.dropUndo("teamHist", d.id, "Equipos borrados del historial");
 })();

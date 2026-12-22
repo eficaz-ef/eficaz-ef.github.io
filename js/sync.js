@@ -49,12 +49,13 @@
     const R = records(S()), now = Date.now(), seen = {};
     Object.keys(R).forEach(p => {
       const hh = hash(JSON.stringify(R[p])); seen[p] = 1;
-      if (M.h[p] !== hh) { M.h[p] = hh; M.t[p] = M.first ? 0 : now; delete M.tomb[p]; }
+      if (M.h[p] !== hh) { M.h[p] = hh; M.t[p] = M.first ? 0 : Math.max(now, (M.t[p] || 0) + 1); M.dirty = true; delete M.tomb[p]; }
     });
-    Object.keys(M.h).forEach(p => { if (!seen[p]) { delete M.h[p]; delete M.t[p]; if (!p.startsWith("e|")) M.tomb[p] = now; } });
+    Object.keys(M.h).forEach(p => { if (!seen[p]) { const t0 = M.t[p] || 0; delete M.h[p]; delete M.t[p]; if (!p.startsWith("e|")) M.tomb[p] = Math.max(now, t0 + 1); M.dirty = true; } });
     saveM(); return R;
   }
-  const pending = () => Object.keys(M.t).some(p => M.t[p] > (M.up || 0)) || Object.keys(M.tomb).some(p => M.tomb[p] > (M.up || 0));
+  if (M.dirty === undefined) M.dirty = Object.keys(M.t).some(p => M.t[p] > (M.up || 0)) || Object.keys(M.tomb).some(p => M.tomb[p] > (M.up || 0));
+  const pending = () => !!M.dirty;
 
   /* junta lo local y lo remoto: en cada registro gana la hora más reciente (también los borrados) */
   function merge(local, remote) {
@@ -166,7 +167,7 @@
     if (!M.on && !o.connect) return;
     busy = true; paint();
     try {
-      const local = track();
+      track();
       let tok;
       try { tok = await token(!!o.interactive); } catch (e) { if (o.interactive || !/consent/.test(e.message)) throw e; M.err = "Toca para sincronizar"; return; }
       let f = await findFile(tok).catch(async e => { if (e.auth) { tok = await token(!!o.interactive); return findFile(tok); } throw e; });
@@ -174,6 +175,8 @@
       if (f && (f.modifiedTime !== M.rmod || M.first)) {
         const r = await call(`${API}/${f.id}?alt=media`, {}, tok);
         const remote = await r.json();
+        /* lo local se vuelve a leer ahora: durante la descarga se ha podido crear o cambiar algo */
+        const local = track();
         const m = merge(local, remote);
         const before = JSON.stringify(S());
         let st = dedupe(rebuild(m.rec, S()));
@@ -187,24 +190,25 @@
         Object.keys(R).forEach(p => { doc.rec[p] = [M.t[p], R[p]]; });
         /* se sube si lo local aportaba algo que no estaba en el remoto */
         const remoteSame = Object.keys(doc.rec).every(p => remote.rec && remote.rec[p] && remote.rec[p][0] === doc.rec[p][0]) && Object.keys(remote.rec || {}).every(p => p in doc.rec || p in M.tomb);
-        if (!remoteSame) { const j = await upload(doc, tok); M.rmod = j.modifiedTime; } else M.rmod = f.modifiedTime;
+        if (!remoteSame) { M.dirty = false; try { const j = await upload(doc, tok); M.rmod = j.modifiedTime; } catch (e) { M.dirty = true; throw e; } } else { M.dirty = false; M.rmod = f.modifiedTime; }
       } else if (!f || pending()) {
         if (!f) { M.fileId = ""; const now = Date.now(); Object.keys(M.h).forEach(p => { if (!M.t[p]) M.t[p] = now; }); }
         delete M.first;
-        const R = records(S());
+        const R = track();
         doc = { v: 1, app: "EFicaz", esp: EF.ESP, at: new Date().toISOString(), rec: {}, tomb: M.tomb };
         Object.keys(R).forEach(p => { doc.rec[p] = [M.t[p] || 0, R[p]]; });
-        const j = await upload(doc, tok); M.rmod = j.modifiedTime;
+        M.dirty = false;
+        try { const j = await upload(doc, tok); M.rmod = j.modifiedTime; } catch (e) { M.dirty = true; throw e; }
       }
       M.up = Date.now(); M.last = new Date().toISOString(); M.err = ""; M.on = true;
-      if (changed) { EF.rerender(); if (o.interactive || o.connect) EF.toast("Sincronizado: hay cambios de tu otro dispositivo"); }
+      if (changed) { EF.rerenderSafe(); if (o.interactive || o.connect) EF.toast("Sincronizado: hay cambios de tu otro dispositivo"); }
       else if (o.interactive || o.connect) EF.toast("Sincronizado");
     } catch (e) {
       M.err = /consent|cancel|popup_closed|access_denied/.test(e.message) ? "Permiso no concedido" : /fetch|network|Failed/i.test(e.message) ? "Sin conexión" : e.message;
       if (o.interactive || o.connect) EF.toast("No se pudo sincronizar: " + M.err);
     } finally {
       busy = false; saveM(); paint();
-      if (again) { again = false; setTimeout(() => EF.sync(), 500); }
+      if (again) { again = false; setTimeout(() => EF.sync(), 500); } else if (M.on && !M.err && pending()) auto();
     }
   };
 
@@ -231,6 +235,14 @@
     b.setAttribute("aria-label", b.title);
   }
   EF.syncPaint = () => paint();
+  /* A4: la otra pestaña ha guardado: se usan sus datos en lugar de pisarlos */
+  window.addEventListener("storage", e => {
+    if (e.key === MKEY() && e.newValue && !busy) { M = loadM(); M.h = M.h || {}; M.t = M.t || {}; M.tomb = M.tomb || {}; paint(); }
+    if (e.key !== EF.KEYS[EF.ESP] || !e.newValue) return;
+    let st; try { st = JSON.parse(e.newValue); } catch (x) { return; }
+    if (!st || typeof st !== "object" || JSON.stringify(EF.S) === e.newValue) return;
+    EF.adoptState(st); EF.rerenderSafe(); if (document.visibilityState === "visible") EF.toast("Actualizado con los cambios de otra pestaña");
+  });
 
   /* ---------- aviso en la Agenda ---------- */
   const hoy = () => { const d = new Date(); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); };
@@ -248,6 +260,7 @@
     return `<div class="panel sync-card"><div class="sync-ic">${I("cloud")}</div><div class="grow">
       <h3>Guarda tu trabajo en Google Drive</h3>
       <p class="sm">Conecta tu cuenta de Google y tendrás lo mismo en el móvil y en el ordenador: clases, programaciones, SdAs, juegos, evaluaciones… Si pierdes o cambias de móvil, no pierdes nada.</p>
+      <p class="xs mut" style="margin-bottom:12px">Se copia todo a una carpeta privada de tu Drive, incluidos los datos de tu alumnado (nombres, notas y avisos de salud). Las notas de voz no se copian. <a href="${EF.CONFIG.privacyUrl}" target="_blank" rel="noopener">Privacidad</a></p>
       <div class="row"><button class="btn pri" data-act="syncOn">${I("cloud")}Conectar con Google</button><button class="btn ghost" data-act="syncLater">Hoy no</button></div>
       <p class="xs mut">Solo hay que hacerlo una vez. Después se sincroniza sola.</p>
       ${EF.native() ? `<div class="sync-web"><span>${I("book")}En el ordenador: <b>${h(WEB_HOST())}</b></span><button class="btn sm" data-act="webShare">${I("share")}Compartir</button></div>` : ""}</div></div>`;
@@ -301,17 +314,17 @@
   /* ---------- panel de Ajustes ---------- */
   EF.syncPanel = () => {
     const st = EF.syncState();
-    if (oldApk()) return `<div class="panel"><h3>${I("cloud")}Sincronizar con Google Drive</h3><p class="sm mut">Para sincronizar el móvil con la web y otros dispositivos hace falta instalar una vez la versión nueva de la app (2.2 o posterior). Pídesela a quien te pasó EFicaz.</p></div>`;
-    if (!EF.syncAvailable()) return `<div class="panel"><h3>${I("cloud")}Sincronizar con Google Drive</h3><p class="sm mut">Esta copia de EFicaz todavía no tiene configurado el acceso a Google.</p></div>`;
-    return `<div class="panel sync-p"><h3>${I("cloud")}Sincronizar con Google Drive</h3>
+    if (oldApk()) return `<div class="panel"><h3>${I("cloud")} Sincronizar con Google Drive</h3><p class="sm mut">Para sincronizar el móvil con la web y otros dispositivos hace falta instalar una vez la versión nueva de la app (2.2 o posterior). Pídesela a quien te pasó EFicaz.</p></div>`;
+    if (!EF.syncAvailable()) return `<div class="panel"><h3>${I("cloud")} Sincronizar con Google Drive</h3><p class="sm mut">Esta copia de EFicaz todavía no tiene configurado el acceso a Google.</p></div>`;
+    return `<div class="panel sync-p"><h3>${I("cloud")} Sincronizar con Google Drive</h3>
       ${st.on ? `<p class="sm">Activada para <b>${EF.ESP_S[EF.ESP]}</b>. ${st.last ? `Última sincronización: <b>${EF.fmtCorto(st.last.slice(0, 10))} a las ${new Date(st.last).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</b>.` : ""}</p>
         ${st.err ? `<p class="sm" style="color:var(--rojo)">${h(st.err)}</p>` : ""}
         <div class="row"><button class="btn pri" data-act="syncNow" ${st.busy ? "disabled" : ""}>${I("reset")}Sincronizar ahora</button><button class="btn" data-act="syncOff">Desactivar</button></div>
         <p class="xs mut" style="margin-top:10px">Se sincroniza sola al abrir la app, al volver a ella y unos segundos después de cada cambio. Las notas de voz se quedan en el dispositivo donde se grabaron.</p>`
-      : `<p class="sm mut">Usa la misma cuenta de Google en el móvil, la tablet o la web de EFicaz y tendrás lo mismo en todos: clases, programaciones, SdAs, juegos, evaluaciones… Los datos se guardan en una carpeta privada de tu Drive que solo ve EFicaz (no aparece entre tus archivos y no ocupa espacio visible).</p>
+      : `<p class="sm mut">Usa la misma cuenta de Google en el móvil, la tablet o la web de EFicaz y tendrás lo mismo en todos: clases, programaciones, SdAs, juegos, evaluaciones… Los datos se guardan en una carpeta privada de tu Drive que solo ve EFicaz (no aparece entre tus archivos y no ocupa espacio visible). Incluye los datos de tu alumnado: nombres, notas y avisos de salud.</p>
         <button class="btn pri" data-act="syncOn">${I("cloud")}Conectar con Google</button>
         <p class="xs mut" style="margin-top:10px">Si ya usas EFicaz en otro dispositivo, al conectar se juntan los datos de los dos: no se borra nada.</p>`}</div>`;
   };
-  A.syncOn = () => { M = loadM(); M.h = {}; M.t = {}; M.tomb = M.tomb || {}; M.first = true; M.on = false; M.rmod = ""; saveM(); EF.sync({ connect: true, interactive: true }).then(() => EF.rerender()); };
+  A.syncOn = () => { M = loadM(); M.h = {}; M.t = {}; M.tomb = M.tomb || {}; M.first = true; M.on = false; M.dirty = true; M.rmod = ""; saveM(); EF.sync({ connect: true, interactive: true }).then(() => EF.rerender()); };
   A.syncOff = () => EF.confirm("Desactivar la sincronización", "Este dispositivo dejará de sincronizar. Tus datos se quedan aquí y en tu Drive.", "Desactivar", () => { M.on = false; M.err = ""; saveM(); TOK = null; try { sessionStorage.removeItem("eficaz_tok"); } catch (e) { } paint(); EF.rerender(); });
 })();

@@ -31,8 +31,22 @@ window.EF = (function () {
   const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const round1 = n => Math.round(n * 10) / 10;
-  const initials = n => String(n || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase();
-  const textOn = hex => { const c = hex.replace("#", ""); const r = parseInt(c.substr(0, 2), 16), g = parseInt(c.substr(2, 2), 16), b = parseInt(c.substr(4, 2), 16); return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? "#18322A" : "#FFFFFF"; };
+  /* notas: siempre con dos decimales y la calificación sale de esa misma nota (un 4,96 se ve 4,96 y es IN). Igual que en Excel. */
+  const round2 = n => Math.round(n * 100 + 1e-7) / 100;
+  const fmtNota = g => g == null || g === "" ? "—" : String(round2(+g)).replace(".", ",");
+  EF.round2 = round2; EF.fmtNota = fmtNota;
+  /* nombre de pila: entiende «Ana García López» y «García López, Ana» (como sale de Séneca, Raíces…) */
+  EF.nomPila = n => { n = String(n || "").trim(); const i = n.indexOf(","); if (i >= 0) return n.slice(i + 1).trim() || n.slice(0, i).trim(); return n.split(/\s+/)[0] || ""; };
+  EF.nomCorto = n => { n = String(n || "").trim(); const i = n.indexOf(","), ap = i >= 0 ? n.slice(0, i).trim() : n.split(/\s+/).slice(1).join(" "); return EF.nomPila(n) + (ap ? " " + ap[0].toUpperCase() + "." : ""); };
+  const initials = n => { n = String(n || "?").trim(); if (n.includes(",")) { const p = EF.nomPila(n); return ((p[0] || "") + (n[0] || "")).toUpperCase(); } return n.split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase(); };
+  /* clave de una sesión de la agenda: día + tramo */
+  EF.sesKey = (day, slotId) => day + "|" + slotId;
+  EF.sesSplit = k => { const i = k.indexOf("|"); return [k.slice(0, i), k.slice(i + 1)]; };
+  /* días festivos (eventos de tipo «Festivo», también los de varios días) */
+  EF.festSet = () => { const out = new Set(); (EF.S.events || []).forEach(e => { if (e.type !== "festivo" || !e.date) return; const end = e.to || e.end || e.date; let d = e.date, g = 0; do { out.add(d); d = addDays(d, 1); g++; } while (d <= end && g < 400); }); return out; };
+  /* primer día de clase desde una fecha: en fin de semana, el lunes siguiente */
+  EF.workDay = s => { s = s || iso(); const w = dow(s); return w > 5 ? addDays(s, 8 - w) : s; };
+  const textOn = hex => { const c = hex.replace("#", ""); const r = parseInt(c.substr(0, 2), 16), g = parseInt(c.substr(2, 2), 16), b = parseInt(c.substr(4, 2), 16); const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }, L = .2126 * f(r) + .7152 * f(g) + .0722 * f(b); return (L + .05) / .0585 > 1.05 / (L + .05) && L > .22 ? "#0C1B15" : "#FFFFFF"; };
   const fmtTime = (ms, dec) => { ms = Math.max(0, ms); const t = Math.floor(ms / 1000), m = Math.floor(t / 60), s = t % 60; return (m < 10 ? m : m) + ":" + pad(s) + (dec ? "," + Math.floor((ms % 1000) / 100) : ""); };
   Object.assign(EF, { h, uid, pad, iso, parse, addDays, monday, dow, DIAS, DIAS3, MESES, fmtLargo, fmtCorto, shuffle, pick, round1, initials, textOn, fmtTime });
 
@@ -62,7 +76,7 @@ window.EF = (function () {
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
     down: '<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>', up: '<path d="M12 16V5M7 9.5l5-5 5 5M5 20h14"/>', share: '<circle cx="6" cy="12" r="2.5"/><circle cx="17.5" cy="6" r="2.5"/><circle cx="17.5" cy="18" r="2.5"/><path d="m8.3 10.8 7-3.6M8.3 13.2l7 3.6"/>',
     box: '<path d="M3.5 7.5 12 3.5l8.5 4v9L12 20.5l-8.5-4zM3.5 7.5 12 11.5l8.5-4M12 11.5v9"/>', book: '<path d="M4 5c3-1.5 5.5-1.5 8 0v15c-2.5-1.5-5-1.5-8 0zM20 5c-3-1.5-5.5-1.5-8 0v15c2.5-1.5 5-1.5 8 0z"/>',
-    gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+    gear: '<circle cx="12" cy="12" r="3.1"/><path d="M10.3 3.2h3.4l.5 2.5 1.7 1 2.4-.9 1.7 3-1.9 1.6v2l1.9 1.6-1.7 3-2.4-.9-1.7 1-.5 2.5h-3.4l-.5-2.5-1.7-1-2.4.9-1.7-3 1.9-1.6v-2L4 8.8l1.7-3 2.4.9 1.7-1z"/>',
     alert: '<path d="M12 3.5 2.5 20h19zM12 10v4.5M12 17.2v.3"/>', heart: '<path d="M12 20s-8-4.8-8-10.2A4.3 4.3 0 0 1 12 7.5a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"/>',
     list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.5M4.5 12h.5M4.5 18h.5"/>', star: '<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/>',
     noise: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>', rain: '<path d="M7 15.5a4.5 4.5 0 1 1 1.3-8.8A5.5 5.5 0 0 1 18.5 9a3.3 3.3 0 0 1-.5 6.5zM8 18.5l-1 2M12 18.5l-1 2M16 18.5l-1 2"/>',
@@ -128,8 +142,16 @@ window.EF = (function () {
   EF.seedRetos = seedRetos;
   function load() {
     let s = null;
-    try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { s = null; }
-    if (!s || typeof s !== "object") { s = fresh(); seedGames(s); }
+    const raw = localStorage.getItem(KEY);
+    try { s = JSON.parse(raw); } catch (e) { s = null; }
+    if (raw && (!s || typeof s !== "object")) {
+      /* datos dañados: se guarda el original aparte y no se deja que un estado vacío borre lo que hay en Drive */
+      EF.damaged = raw;
+      try { localStorage.setItem(KEY + "_danado", raw); } catch (e) { }
+      try { const mk = "eficaz_sync_" + ESP, m = JSON.parse(localStorage.getItem(mk) || "{}"); if (m.on) localStorage.setItem(mk, JSON.stringify({ on: true, first: true, h: {}, t: {}, tomb: {}, rmod: "", fileId: m.fileId || "" })); } catch (e) { }
+    }
+    if (!s || typeof s !== "object") { s = fresh(); seedGames(s); if (raw) s.settings.primerUso = false; }
+    else EF.rawStart = raw;
     if (!s.esp) s.esp = ESP;
     /* banco de juegos v2: textos y nombres nuevos para los juegos de serie (los propios no se tocan) */
     if ((s.bankV || 1) < 2 && Array.isArray(s.games)) {
@@ -162,9 +184,11 @@ window.EF = (function () {
   EF.flush = () => {
     clearTimeout(saveT);
     try { localStorage.setItem(KEY, JSON.stringify(EF.S)); }
-    catch (e) { EF.toast("No queda espacio para guardar. Haz una copia y borra notas de voz antiguas."); }
+    catch (e) { EF.toast("No queda espacio para guardar los últimos cambios. Haz una copia de seguridad y usa «Empezar curso nuevo» en Más › Copias."); }
   };
-  EF.replaceState = s => { EF.S = s; const f = fresh(); for (const k of Object.keys(f)) if (s[k] == null) s[k] = f[k]; for (const k of Object.keys(f.settings)) if (s.settings[k] == null) s.settings[k] = f.settings[k]; EF.flush(); EF.syncNative(); };
+  EF.replaceState = s => { EF.adoptState(s); EF.flush(); EF.syncNative(); };
+  /* usa un estado ya guardado (por la sincronización, una copia u otra pestaña) */
+  EF.adoptState = s => { clearTimeout(saveT); EF.S = s; const f = fresh(); for (const k of Object.keys(f)) if (s[k] == null) s[k] = f[k]; for (const k of Object.keys(f.settings)) if (s.settings[k] == null) s.settings[k] = f.settings[k]; };
   EF.fresh = fresh;
   EF.seedGames = seedGames;
 
@@ -258,32 +282,33 @@ window.EF = (function () {
   EF.whistle = () => { EF.beep(1900, 0.35, 0.6); setTimeout(() => EF.beep(2100, 0.5, 0.6), 120); EF.vibrate(400); };
 
   /* recordatorios y widget: se recalculan tras cada cambio */
-  EF.upcoming = (days = 14) => {
-    const S = EF.S, out = [], now = new Date();
+  EF.upcoming = (days = 14, conCurso) => {
+    const S = EF.S, out = [], now = new Date(), fest = EF.festSet();
     for (let i = 0; i < days; i++) {
       const day = addDays(iso(), i), w = dow(day);
-      if (w > 5) continue;
+      if (w > 5 || fest.has(day)) continue;
       for (const sl of S.settings.slots) {
         if (sl.recreo) continue;
-        const ses = S.sessions[day + "|" + sl.id] || {};
+        const ses = S.sessions[EF.sesKey(day, sl.id)] || {};
         const cid = ses.classId || (S.settings.horario[w] || {})[sl.id];
         if (!cid && !ses.title) continue;
         const [hh, mm] = sl.start.split(":").map(Number);
         const when = parse(day); when.setHours(hh, mm, 0, 0);
-        if (when < now) continue;
+        const [h2, m2] = String(sl.end || sl.start).split(":").map(Number), fin = parse(day); fin.setHours(h2, m2, 0, 0);
+        if (when < now && !(conCurso && fin > now)) continue;
         const c = EF.cls(cid);
-        out.push({ day, slot: sl, when: when.getTime(), cls: c, ses, title: (c ? c.name : "Sesión") + (ses.title ? " · " + ses.title : "") });
+        out.push({ day, slot: sl, when: when.getTime(), end: Math.max(fin.getTime(), when.getTime() + 60000), cls: c, ses, title: (c ? c.name : "Sesión") + (ses.title ? " · " + ses.title : "") });
       }
     }
     return out.sort((a, b) => a.when - b.when);
   };
   EF.syncNative = () => {
     const N = EF.native(); if (!N) return;
-    const up = EF.upcoming(14);
+    const up = EF.upcoming(60);
     try {
       if (N.setReminders) {
         const min = +EF.S.settings.recMin || 10;
-        const list = EF.S.settings.recOn ? up.slice(0, 60).map((u, i) => ({ id: i + 1, at: u.when - min * 60000, title: u.title, text: u.slot.start + " · " + (u.slot.label || "") + (u.ses.games && u.ses.games.length ? " · " + u.ses.games.map(id => (EF.game(id) || {}).name).filter(Boolean).slice(0, 3).join(", ") : "") })) : [];
+        const list = EF.S.settings.recOn ? up.slice(0, 400).map((u, i) => ({ id: i + 1, at: u.when - min * 60000, title: u.title, text: u.slot.start + " · " + (u.slot.label || "") + (u.ses.games && u.ses.games.length ? " · " + u.ses.games.map(id => (EF.game(id) || {}).name).filter(Boolean).slice(0, 3).join(", ") : "") })) : [];
         N.setReminders(JSON.stringify(list));
       }
       if (N.updateWidget) {
@@ -293,7 +318,9 @@ window.EF = (function () {
         N.updateWidget(JSON.stringify({
           title: nx ? nx.title : "Sin sesiones próximas",
           sub: nx ? (nx.day === today ? "Hoy" : fmtLargo(nx.day)) + " · " + nx.slot.start + "–" + nx.slot.end : "Añade tu horario en EFicaz",
-          today: hoy.slice(0, 4).map(u => u.slot.start + "  " + u.title).join("\n")
+          today: hoy.slice(0, 4).map(u => u.slot.start + "  " + u.title).join("\n"),
+          /* lista con horas: el widget pasa solo a la siguiente aunque no se abra la app */
+          list: EF.upcoming(60, true).slice(0, 400).map(u => ({ s: u.when, e: u.end, t: u.title, d: fmtLargo(u.day), h: u.slot.start + "–" + u.slot.end }))
         }));
       }
     } catch (e) { console.warn(e); }
@@ -304,7 +331,7 @@ window.EF = (function () {
     let dbp = null;
     const db = () => dbp || (dbp = new Promise((res, rej) => { const r = indexedDB.open("eficaz_media", 1); r.onupgradeneeded = () => r.result.createObjectStore("m"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
     const tx = (mode, fn) => db().then(d => new Promise((res, rej) => { const t = d.transaction("m", mode); const st = t.objectStore("m"); const q = fn(st); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }));
-    return { put: (k, v) => tx("readwrite", s => s.put(v, k)), get: k => tx("readonly", s => s.get(k)), del: k => tx("readwrite", s => s.delete(k)) };
+    return { put: (k, v) => tx("readwrite", s => s.put(v, k)), get: k => tx("readonly", s => s.get(k)), del: k => tx("readwrite", s => s.delete(k)), keys: () => tx("readonly", s => s.getAllKeys()) };
   })();
 
   /* ---------- interfaz: toast, hoja, pantalla completa ---------- */
@@ -313,8 +340,28 @@ window.EF = (function () {
     let t = document.querySelector(".toast");
     if (!t) { t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
     t.textContent = msg; t.style.display = "block";
-    clearTimeout(toastT); toastT = setTimeout(() => { t.style.display = "none"; }, 2600);
+    t.classList.remove("undo");
+    clearTimeout(toastT); toastT = setTimeout(() => { t.style.display = "none"; }, Math.min(6000, 2600 + Math.max(0, String(msg).length - 40) * 45));
   };
+  /* aviso con «Deshacer» durante unos segundos */
+  EF.toastUndo = (msg, fn) => {
+    EF.toast(msg);
+    const t = document.querySelector(".toast"), b = document.createElement("button");
+    t.classList.add("undo"); b.textContent = "Deshacer"; b.type = "button";
+    b.addEventListener("click", () => { t.style.display = "none"; fn(); EF.save(); EF.rerender(); EF.toast("Recuperado"); });
+    t.appendChild(b); clearTimeout(toastT); toastT = setTimeout(() => { t.style.display = "none"; t.classList.remove("undo"); }, 7000);
+  };
+  /* quita de una lista del estado el elemento con ese id y ofrece deshacer (vuelve a su sitio) */
+  EF.dropUndo = (key, id, msg) => {
+    const L = EF.S[key], i = L.findIndex(x => x.id === id); if (i < 0) return;
+    const x = L[i]; L.splice(i, 1); if (x.audio) EF.audioDrop(x.id); EF.save(); EF.rerender();
+    EF.toastUndo(msg, () => { const M = EF.S[key]; if (!M.some(y => y.id === id)) M.splice(Math.min(i, M.length), 0, x); if (x.audio) EF.audioKeep(x.id); });
+  };
+  /* los audios borrados se eliminan de verdad al volver a abrir la app, para poder deshacer */
+  const ADEL = "eficaz_audio_del", aRead = () => { try { return JSON.parse(localStorage.getItem(ADEL)) || []; } catch (e) { return []; } }, aSave = L => { try { localStorage.setItem(ADEL, JSON.stringify(L)); } catch (e) { } };
+  EF.audioDrop = id => aSave([...new Set(aRead().concat(id))]);
+  EF.audioKeep = id => aSave(aRead().filter(x => x !== id));
+  EF.audioPurge = () => { const L = aRead(); aSave([]); return Promise.all(L.map(id => EF.idb.del(id).catch(() => { }))); };
   EF.sheet = (title, body, acts, opts = {}) => {
     EF.closeSheet();
     const L = document.getElementById("layer");
@@ -328,6 +375,7 @@ window.EF = (function () {
     L.appendChild(d);
     EF.ui.sheetClose = opts.onClose || null;
     const f = d.querySelector("[autofocus]"); if (f) setTimeout(() => f.focus(), 60);
+    else { const sh = d.querySelector(".sheet"); sh.tabIndex = -1; sh.focus({ preventScroll: true }); }
     return d;
   };
   EF.closeSheet = () => { const d = document.getElementById("sheet"); if (d) { d.remove(); const f = EF.ui.sheetClose; EF.ui.sheetClose = null; if (f) f(); } };
@@ -396,7 +444,7 @@ window.EF = (function () {
     document.body.dataset.sec = r.sec;
     document.getElementById("top-sub").textContent = S.t + (EF.isSec() ? " · Secundaria" : "") + (EF.S.settings.centro ? " · " + EF.S.settings.centro : "");
     document.getElementById("tabbar").innerHTML = EF.MAIN.map(m => `<button data-act="go" data-to="${m[0]}" style="--c:${m[3]}" ${m[0] === r.sec ? 'aria-current="page"' : ""}>${EF.I(m[2])}<span>${m[1]}</span></button>`).join("");
-    const sub = S.tabs.length ? `<nav class="subnav" aria-label="${h(S.t)}">${S.tabs.map(t => `<button data-act="go" data-to="${r.sec}/${t[0]}" ${t[0] === r.sub ? 'aria-current="page"' : ""}>${t[1]}</button>`).join("")}</nav>` : "";
+    const sub = S.tabs.length ? `<nav class="subnav" aria-label="${h(S.t)}">${S.tabs.map(t => `<button data-act="go" data-to="${r.sec}/${t[0]}" ${t[0] === r.sub ? 'aria-current="page"' : ""}>${t[1]}</button>`).join("")}<span class="subnav-go" data-act="subnavGo" aria-hidden="true">${EF.I("right")}</span></nav>` : "";
     EF.afters = [];
     const view = EF.V[r.sec];
     let html = "";
@@ -404,13 +452,42 @@ window.EF = (function () {
     catch (e) { console.error(e); html = `<div class="panel"><h3>Algo ha fallado en esta pantalla</h3><p class="mut sm">${h(e.message)}</p><button class="btn" data-act="go" data-to="agenda">Volver a la agenda</button></div>`; }
     const m = document.getElementById("main");
     const y = window.scrollY;
-    m.innerHTML = sub + html;
+    const foc = keepScroll && document.activeElement && m.contains(document.activeElement) ? EF.focusSig(document.activeElement) : null;
+    const tabT = (S.tabs.find(t => t[0] === r.sub) || ["", ""])[1];
+    m.innerHTML = `<h1 class="sr">${h(S.t)}${tabT ? " · " + h(tabT) : ""}</h1>` + sub + html;
+    if (foc) { const e = EF.focusFind(m, foc); if (e) e.focus({ preventScroll: true }); }
     window.scrollTo(0, keepScroll ? y : 0);
     const nav = m.querySelector(".subnav"), cur = nav && nav.querySelector("[aria-current]");
     if (cur) { nav.scrollLeft = Math.max(0, cur.offsetLeft - (nav.clientWidth - cur.offsetWidth) / 2); nav.classList.toggle("more", nav.scrollWidth > nav.clientWidth + nav.scrollLeft + 4); nav.onscroll = () => nav.classList.toggle("more", nav.scrollWidth > nav.clientWidth + nav.scrollLeft + 4); }
     EF.afters.forEach(f => { try { f(); } catch (e) { console.error(e); } });
   };
   EF.rerender = () => EF.render(true);
+  /* repinta cuando no se está escribiendo: así una sincronización no borra el texto a medias */
+  EF.rerenderSafe = () => {
+    const a = document.activeElement, m = document.getElementById("main");
+    if (document.getElementById("stage") || document.querySelector(".self-mode")) return;
+    if (a && m.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { if (!EF.ui.rrWait) { EF.ui.rrWait = true; a.addEventListener("blur", () => setTimeout(() => { EF.ui.rrWait = false; EF.rerender(); }, 0), { once: true }); } return; }
+    EF.rerender();
+  };
+  /* tras repintar, el foco del teclado vuelve al mismo botón */
+  EF.focusSig = e => { const b = e.closest("[data-act],[data-ch]"); return b ? JSON.stringify(Object.assign({}, b.dataset)) : null; };
+  EF.focusFind = (m, sig) => [...m.querySelectorAll("[data-act],[data-ch]")].map(b => [b, JSON.stringify(Object.assign({}, b.dataset))]).filter(x => x[1] === sig).map(x => x[0].matches("button,a,input,select,textarea,[tabindex]") ? x[0] : x[0].querySelector("[tabindex]") || x[0])[0];
+  EF.A.subnavGo = (d, el) => { const n = el.closest(".subnav"); n.scrollBy({ left: n.clientWidth * .7, behavior: "smooth" }); };
+  /* las listas y tarjetas que se tocan también se manejan con teclado y lector de pantalla */
+  const NATIVE = "button,a[href],input,select,textarea,summary";
+  EF.a11y = root => { root.querySelectorAll(".tbl-wrap").forEach(t => { if (t.scrollWidth > t.clientWidth + 1 && !t.hasAttribute("tabindex")) { t.tabIndex = 0; t.setAttribute("role", "region"); t.setAttribute("aria-label", "Tabla que se desplaza hacia los lados"); } }); root.querySelectorAll("[data-act]").forEach(el => {
+    if (el.matches(NATIVE) || el.getAttribute("aria-hidden") === "true" || el.dataset.kb) return;
+    const t = el.tagName === "LI" || el.querySelector(NATIVE) ? (el.querySelector(":scope > .grow") || (el.tagName === "LI" ? null : el)) : el;
+    if (!t || t.dataset.kb) return; el.dataset.kb = t.dataset.kb = "1";
+    t.tabIndex = 0; if (!t.querySelector(NATIVE)) t.setAttribute("role", "button");
+  }); };
+  new MutationObserver(() => { clearTimeout(EF.ui.a11yT); EF.ui.a11yT = setTimeout(() => EF.a11y(document.body), 30); }).observe(document.documentElement, { childList: true, subtree: true });
+  document.addEventListener("keydown", e => {
+    const t = e.target; if (!(t instanceof Element)) return;
+    if ((e.key === "Enter" || e.key === " ") && t.dataset.kb && !t.matches(NATIVE)) { e.preventDefault(); t.click(); }
+    /* en una hoja abierta, el tabulador no se sale de ella */
+    if (e.key === "Tab") { const s = document.querySelector("#sheet .sheet"); if (!s) return; const F = [...s.querySelectorAll(NATIVE + ",[tabindex='0']")].filter(x => !x.disabled && x.offsetParent); if (!F.length) return; const a = F[0], z = F[F.length - 1]; if (!s.contains(t)) { e.preventDefault(); a.focus(); } else if (e.shiftKey && t === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && t === z) { e.preventDefault(); a.focus(); } }
+  });
 
   /* ---------- eventos delegados ---------- */
   document.addEventListener("click", e => {
@@ -428,12 +505,13 @@ window.EF = (function () {
     if (el && EF.A[el.dataset.in]) EF.A[el.dataset.in](el.dataset, el, e);
   });
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape") { if (document.getElementById("sheet")) EF.closeSheet(); else if (document.getElementById("stage")) EF.closeStage(); }
+    if (e.key === "Escape") { if (document.querySelector(".lock-mode")) return; if (document.getElementById("sheet")) EF.closeSheet(); else if (document.getElementById("stage")) EF.closeStage(); }
   });
   /* botón atrás de Android: primero cierra hojas y pantallas completas */
   EF.back = () => {
     if (document.getElementById("sheet")) { EF.closeSheet(); return true; }
-    if (document.querySelector(".self-mode")) { document.querySelector(".self-mode").remove(); EF.rerender(); return true; }
+    if (document.querySelector(".lock-mode")) return true;
+    if (document.querySelector(".self-mode")) { EF.A.selfBack ? EF.A.selfBack() : 0; return true; }
     if (document.getElementById("stage")) { EF.closeStage(); return true; }
     return false;
   };

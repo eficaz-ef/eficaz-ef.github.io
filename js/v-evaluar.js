@@ -32,7 +32,7 @@
   EF.instKind = i => kindOf(i && i.type);
   const lvls = t => (LV[t] || LV.rubrica).map(l => ({ n: l[0], v: l[1], c: l[2] }));
   const FACES = { 4: ["😟", "🙂", "😀", "🤩"], 2: ["✖️", "✅"], 3: ["😟", "🙂", "😀"], 5: ["😟", "😐", "🙂", "😀", "🤩"] };
-  const fmtN = g => g == null ? "—" : String(round1(g)).replace(".", ",");
+  const fmtN = EF.fmtNota;
   const num = v => v === "" || v == null || isNaN(+v) ? null : +v;
 
   /* ================= BAREMOS (ALPHA-Fitness y propios) ================= */
@@ -78,7 +78,7 @@
   const alphaBar = (t, age) => { const a = clampAge(age); const mk = tb => tb[a].map((v, i) => [v, ALPHA_NOTA[i + 1]]); return { mode: "sexo", low: ALPHA_NOTA[0], M: mk(t.M), F: mk(t.F), alpha: t.k, age: a }; };
 
   /* ================= NOTAS ================= */
-  EF.qual = g => g == null ? "" : g < 5 ? "IN" : g < 6 ? "SU" : g < 7 ? "BI" : g < 9 ? "NT" : "SB";
+  EF.qual = g => g == null || g === "" ? "" : (g = EF.round2(+g)) < 5 ? "IN" : g < 6 ? "SU" : g < 7 ? "BI" : g < 9 ? "NT" : "SB";
   EF.QUAL = { IN: "Insuficiente", SU: "Suficiente", BI: "Bien", NT: "Notable", SB: "Sobresaliente" };
   const stuG = (ev, sid) => { const c = EF.cls(ev.classId), s = c && EF.stu(c, sid); return s ? s.g : ""; };
   /* nota (0-10) de un ítem para un alumno, o null si no está evaluado */
@@ -117,7 +117,7 @@
 
   /* ================= CREAR INSTRUMENTOS ================= */
   /* descriptores a partir del propio criterio: «Le cuesta…», «Con ayuda…», «De forma habitual…», «Con autonomía…» */
-  const clause = t => { t = String(t || "").replace(/\.$/, ""); let c = t.split(/, (?=[a-záéíóú]+ndo\b)|; /)[0]; if (c.length > 150) c = c.slice(0, 150).replace(/\s+\S*$/, "") + "…"; return c.charAt(0).toLowerCase() + c.slice(1); };
+  const clause = t => { t = String(t || "").replace(/\.$/, ""); let c = t.split(/, (?=[a-záéíóú]+ndo\b)|; /)[0]; /* si es largo, se corta en una coma (nunca a mitad de frase) */ if (c.length > 150) { const i = c.lastIndexOf(", ", 170); if (i > 60) c = c.slice(0, i); } return c.charAt(0).toLowerCase() + c.slice(1); };
   const autoDesc = (brief, t, txt) => {
     const b = txt ? clause(txt) : (brief || "este aspecto").replace(/^./, c => c.toLowerCase());
     if (t === "rubrica" || t === "proyecto") return txt
@@ -185,7 +185,7 @@
       ${shown.length ? `<div class="iv-grid">${shown.map(i => { const t = T(i.type), n = S().evals.filter(e => e.instId === i.id).length, on = sel && sel.includes(i.id), pg = progOf(i);
         return `<div class="iv-card${on ? " on" : ""}" style="--tc:${t[5]}">${sel ? `<button class="iv-chk" data-act="iSelT" data-id="${i.id}" aria-pressed="${!!on}" aria-label="Seleccionar">${on ? I("check") : ""}</button>` : ""}
           <button class="iv-main" data-act="${sel ? "iSelT" : "go"}" data-id="${i.id}" data-to="evaluar/instrumentos/${i.id}"><span class="iv-ic">${t[4]}</span><span class="iv-tx"><b>${h(i.name)}</b><small>${h(t[1])} · ${i.rows.length} ${i.type === "examen" ? "partes" : i.type === "prueba" ? "pruebas" : "ítems"} · ${EF.cursoTxt(i.curso)}${n ? ` · ${n} evaluaciones` : ""}${pg ? " · programación" : ""}</small></span></button>
-          ${sel ? "" : `<div class="iv-acts"><button class="ibtn" data-act="evNewFor" data-id="${i.id}" aria-label="Evaluar">${I("evaluar")}</button><button class="ibtn" data-act="instPdf" data-id="${i.id}" aria-label="PDF">${I("down")}</button><button class="ibtn dan" data-act="instDelId" data-id="${i.id}" aria-label="Borrar">${I("trash")}</button></div>`}</div>`; }).join("")}</div>`
+          ${sel ? "" : `<div class="iv-acts"><button class="ibtn" data-act="evNewFor" data-id="${i.id}" aria-label="Evaluar">${I("evaluar")}</button><button class="ibtn" data-act="instPdf" data-id="${i.id}" aria-label="PDF">${I("down")}</button><button class="ibtn" data-act="instMenu" data-id="${i.id}" aria-label="Más opciones de ${h(i.name)}">${I("mas")}</button></div>`}</div>`; }).join("")}</div>`
         : L.length ? `<p class="mut sm">No hay instrumentos de este tipo.</p>` : `<div class="panel">${EF.empty("evaluar", "Aún no tienes instrumentos. Elige un tipo y créalo desde los criterios de tu comunidad, desde una plantilla o en blanco.", `<button class="btn pri" data-act="instNew">Crear instrumento</button>`)}</div>`}`;
   }
   A.iFil = d => { U.iFil = d.v; EF.rerender(); };
@@ -201,7 +201,9 @@
     }, true);
   };
   A.iSelDel = () => { if (U.iSel && U.iSel.length) delInsts(U.iSel.slice()); };
-  A.instDelId = d => delInsts([d.id]);
+  A.instDelId = d => { EF.closeSheet(); delInsts([d.id]); };
+  A.instMenu = d => { const i = EF.inst(d.id); if (!i) return; EF.sheet(i.name, `<ul class="list menu-list"><li class="tap" data-act="instOpen" data-id="${i.id}">${I("edit")}<div class="grow">Editar</div></li><li class="tap" data-act="evNewFor" data-id="${i.id}">${I("evaluar")}<div class="grow">Evaluar a una clase</div></li><li class="tap" data-act="instPdf" data-id="${i.id}">${I("down")}<div class="grow">Descargar PDF</div></li><li class="tap" data-act="instDelId" data-id="${i.id}" style="color:var(--rojo)">${I("trash")}<div class="grow">Borrar</div></li></ul>`); };
+  A.instOpen = d => { EF.closeSheet(); EF.go("evaluar/instrumentos/" + d.id); };
 
   /* ================= ASISTENTE PARA CREAR ================= */
   A.instNew = () => { const c = EF.activeClass(); U.newInst = { type: "", mode: "crit", curso: c ? c.curso : EF.defCurso(), codes: [], name: "" }; instNewSheet(); };
@@ -315,7 +317,7 @@
   };
   A.rowDesc = (d, el) => { const r = curI().rows[+d.k]; r.desc = r.desc || []; r.desc[+d.j] = el.value; EF.save(); };
   A.rowAdd = () => { const i = curI(); i.rows.push(newRow(i.type, i.type === "examen" ? "Pregunta " + (i.rows.length + 1) : i.type === "prueba" ? "Prueba " + (i.rows.length + 1) : "", "")); EF.save(); EF.rerender(); };
-  A.rowDel = d => { const i = curI(); if (i.rows.length < 2) { EF.toast("El instrumento necesita al menos un ítem"); return; } i.rows.splice(+d.k, 1); EF.save(); EF.rerender(); };
+  A.rowDel = d => { const i = curI(); if (i.rows.length < 2) { EF.toast("El instrumento necesita al menos un ítem"); return; } const id = i.id, r = i.rows[+d.k]; i.rows.splice(+d.k, 1); EF.save(); EF.rerender(); EF.toastUndo("Ítem borrado", () => { const j = EF.inst(id); if (j && !j.rows.includes(r)) j.rows.splice(Math.min(+d.k, j.rows.length), 0, r); }); };
   A.rowUp = d => { const L = curI().rows, k = +d.k; if (k > 0) { [L[k - 1], L[k]] = [L[k], L[k - 1]]; EF.save(); EF.rerender(); } };
   /* baremos */
   const barOf = d => { const r = curI().rows[+d.k]; r.bar = r.bar || { mode: "general", low: 0, g: [] }; return r; };
@@ -392,7 +394,7 @@
   /* --- casillas de un ítem para un alumno, según el tipo de instrumento --- */
   function rowInput(e, i, r, s, compact) {
     const k = kindOf(i.type), sc = (e.scores[s.id] = e.scores[s.id] || {});
-    if (k === "lv") { const li = sc[r.id]; return `<div class="lvls" style="--n:${i.levels.length}${compact ? "" : ";margin-top:8px"}">${i.levels.map((l, j) => `<button class="lvl" style="--lc:${l.c}${compact ? ";min-height:40px;padding:4px 2px" : ""}" data-act="evSet" data-s="${s.id}" data-r="${r.id}" data-k="${j}" aria-pressed="${li === j}" aria-label="${h(l.n)}">${h(compact && l.n.length > 9 ? l.n.slice(0, 8) + "." : l.n)}${compact ? "" : `<small>${String(l.v).replace(".", ",")}</small>`}</button>`).join("")}</div>`; }
+    if (k === "lv") { const li = sc[r.id]; return `<div class="lvls" style="--n:${i.levels.length}${compact ? "" : ";margin-top:8px"}">${i.levels.map((l, j) => `<button class="lvl" style="--lc:${l.c === "#4F8A2B" ? "#467D26" : l.c};--lt:${EF.textOn(l.c)}${compact ? ";min-height:40px;padding:4px 2px" : ""}" data-act="evSet" data-s="${s.id}" data-r="${r.id}" data-k="${j}" aria-pressed="${li === j}" ${compact ? `aria-label="${h(l.n)}" title="${h(l.n)}"` : ""}>${h(compact && l.n.length > 9 ? l.n.slice(0, 8) + "." : l.n)}${compact ? "" : `<small>${String(l.v).replace(".", ",")}</small>`}</button>`).join("")}</div>`; }
     if (k === "num") {
       const v = sc[r.id], g = EF.rowGrade(e, i, r, s.id);
       const lvTxt = r.alpha && num(v) != null ? (() => { const L = EF.alphaLevel(r.alpha, num(v), s.g, i.alphaAge); return L == null ? "" : `<span class="tag" style="background:${ALPHA_COL[L]};color:#fff">${ALPHA_LV[L]}</span>`; })() : "";
@@ -415,8 +417,8 @@
     if (mode === "alumno") {
       U.evStu = Math.min(U.evStu || 0, L.length - 1);
       const s = L[U.evStu], g = EF.gradeOf(e, s.id), q = EF.qual(g);
-      out += `<div class="stu-pager"><button class="ibtn" data-act="evStu" data-n="-1" aria-label="Anterior">${I("left")}</button><select class="in grow" data-ch="evStuSel">${L.map((x, k) => `<option value="${k}" ${k === U.evStu ? "selected" : ""}>${EF.gradeOf(e, x.id) != null ? "✓ " : ""}${h(x.name)}</option>`).join("")}</select><button class="ibtn" data-act="evStu" data-n="1" aria-label="Siguiente">${I("right")}</button></div>
-        <div class="panel"><div class="row nw"><div class="grow"><b>${h(s.name)}</b>${s.med ? `<div class="xs" style="color:var(--rojo)">${h(s.med)}</div>` : ""}</div><div class="grade n-${q}">${fmtN(g)}<small>${q}</small></div></div>
+      out += `<div class="stu-pager"><button class="ibtn" data-act="evStu" data-n="-1" aria-label="Anterior">${I("left")}</button><select class="in grow" data-ch="evStuSel" aria-label="Alumno">${L.map((x, k) => `<option value="${k}" ${k === U.evStu ? "selected" : ""}>${EF.gradeOf(e, x.id) != null ? "✓ " : ""}${h(x.name)}</option>`).join("")}</select><button class="ibtn" data-act="evStu" data-n="1" aria-label="Siguiente">${I("right")}</button></div>
+        <div class="panel"><div class="row nw"><div class="grow"><b>${h(s.name)}</b></div>${EF.medBtn(c, s)}<div class="grade n-${q}">${fmtN(g)}<small>${q}</small></div></div>
         ${i.type === "diana" ? `<div class="dn-prev">${dianaSvg(i.rows.map(r => r.text), [i.rows.map(r => (e.scores[s.id] || {})[r.id]), Object.keys((e.self || {})[s.id] || {}).length ? i.rows.map(r => ((e.self || {})[s.id] || {})[r.id]) : null], i.levels.length, 240)}</div>${Object.keys((e.self || {})[s.id] || {}).length ? `<p class="xs mut" style="text-align:center"><span class="dot" style="--dc:#1E7A4F"></span> Docente · <span class="dot" style="--dc:#2457A6"></span> Autoevaluación</p>` : ""}` : ""}
         ${i.rows.map(r => { const li = (e.scores[s.id] || {})[r.id]; return `<div class="crit-row"><div class="row nw"><b class="grow">${h(r.text)}</b>${r.crit ? `<span class="code">${r.crit}</span>` : ""}</div>
           ${rowInput(e, i, r, s)}${(i.type === "rubrica" || i.type === "proyecto") && li != null ? `<p class="desc">${h((r.desc || [])[li] || "")}</p>` : ""}</div>`; }).join("")}
@@ -459,7 +461,7 @@
     U.anNew = { s: d.s, r: d.r, v };
   };
   A.anOk = () => { const e = curE(), n = U.anNew; e.anec = e.anec || {}; (e.anec[n.s] = e.anec[n.s] || []).push({ id: uid(), row: n.r, val: n.v, text: EF.fieldVal("an-t").trim(), day: EF.fieldVal("an-d") || iso() }); EF.vibrate(20); EF.save(); EF.closeSheet(); EF.rerender(); };
-  A.anDel = d => { const e = curE(); e.anec[d.s] = (e.anec[d.s] || []).filter(x => x.id !== d.id); EF.save(); EF.rerender(); };
+  A.anDel = d => { const e = curE(), x = (e.anec[d.s] || []).find(y => y.id === d.id); e.anec[d.s] = (e.anec[d.s] || []).filter(y => y.id !== d.id); EF.save(); EF.rerender(); EF.toastUndo("Anotación borrada", () => { const f = S().evals.find(y => y.id === e.id); if (f && x) (f.anec[d.s] = f.anec[d.s] || []).push(x); }); };
   A.evNote = (d, el) => { curE().notes[d.s] = el.value; EF.save(); };
   A.evMenu = () => EF.sheet("Opciones", `<ul class="list menu-list"><li class="tap" data-act="evPdf">${I("down")}<div class="grow">PDF de la evaluación</div></li><li class="tap" data-act="xlsEval">${I("down")}<div class="grow">Descargar en Excel</div></li>${kindOf((EF.inst(curE().instId) || {}).type) === "lv" ? `<li class="tap" data-act="selfStart">${I("clases")}<div class="grow">Autoevaluación del alumnado</div></li>` : ""}<li class="tap" data-act="evRename">${I("edit")}<div class="grow">Cambiar título o fecha</div></li><li class="tap" data-act="evDel" style="color:var(--rojo)">${I("trash")}<div class="grow">Borrar evaluación</div></li></ul>`);
   A.evRename = () => { const e = curE(); EF.sheet("Editar evaluación", `<label class="f"><span>Título</span><input class="in" id="er-t" value="${h(e.title)}"></label><label class="f"><span>Fecha</span><input class="in" type="date" id="er-d" value="${e.date}"></label>`, [{ label: "Cancelar", act: "closeSheet" }, { label: "Guardar", act: "evRenameOk", cls: "pri" }]); };
@@ -469,18 +471,22 @@
   A.xlsEvalShare = () => EF.xlsEval(curE(), true);
 
   /* ---------- autoevaluación: se pasa el móvil al alumnado ---------- */
-  A.selfStart = () => { EF.closeSheet(); U.selfStu = null; selfDraw(); };
+  A.selfStart = () => { EF.closeSheet(); EF.guardSetup(() => { U.selfStu = null; EF.selfFlag(U.evId); selfDraw(); }); };
+  /* si la app se cierra a mitad, al volver sigue la autoevaluación */
+  EF.selfFlag = id => { try { id ? localStorage.setItem("eficaz_auto", id) : localStorage.removeItem("eficaz_auto"); } catch (e) { } };
+  EF.selfResume = () => { let id = ""; try { id = localStorage.getItem("eficaz_auto") || ""; } catch (e) { } const e = id && S().evals.find(x => x.id === id); if (!e || !EF.inst(e.instId) || !EF.cls(e.classId)) { EF.selfFlag(""); return false; } U.evId = id; U.selfStu = null; selfDraw(); return true; };
+  A.selfBack = () => { if (U.selfStu) { U.selfStu = null; selfDraw(); } else A.selfExit(); };
   function selfDraw() {
     const e = curE(), i = EF.inst(e.instId), c = EF.cls(e.classId);
     let d = document.querySelector(".self-mode"); if (!d) { d = document.createElement("div"); d.className = "self-mode"; document.getElementById("layer").appendChild(d); }
     if (!U.selfStu) {
       d.innerHTML = `<h1 style="text-align:center">¿Quién eres?</h1><p class="mut" style="text-align:center">Toca tu nombre para autoevaluarte.</p>
-        <div class="obs-grid" style="margin:14px 0">${EF.sortStu(c).map(s => `<button class="obs-stu" data-act="selfPick" data-s="${s.id}">${h(s.name)}${(e.self || {})[s.id] ? `<span class="cnt" style="color:var(--verde)">hecha ✓</span>` : ""}</button>`).join("")}</div>
+        <div class="obs-grid" style="margin:14px 0">${EF.sortStu(c).map(s => `<button class="obs-stu" data-act="selfPick" data-s="${s.id}">${h(s.name)}${Object.keys((e.self || {})[s.id] || {}).length ? `<span class="cnt" style="color:var(--verde)">hecha ✓</span>` : ""}</button>`).join("")}</div>
         <button class="btn" style="margin-top:auto" data-act="selfExit">${I("x")}Terminar autoevaluación (profe)</button>`;
       return;
     }
     const s = EF.stu(c, U.selfStu), sc = (e.self[s.id] = e.self[s.id] || {}), faces = FACES[i.levels.length] || FACES[4];
-    d.innerHTML = `<h1>Hola, ${h(s.name.split(" ")[0])}</h1><p class="mut">Piensa en cómo lo has hecho y elige una cara en cada frase.</p>
+    d.innerHTML = `<h1>Hola, ${h(EF.nomPila(s.name))}</h1><p class="mut">Piensa en cómo lo has hecho y elige una cara en cada frase.</p>
       ${i.rows.map(r => `<div style="margin:16px 0"><h3 style="margin-bottom:8px">${h(r.text)}</h3><div class="faces" style="--n:${i.levels.length}">${i.levels.map((l, k) => `<button class="face" data-act="selfSet" data-r="${r.id}" data-k="${k}" aria-pressed="${sc[r.id] === k}">${faces[k] || "•"}<small>${h(l.n)}</small></button>`).join("")}</div></div>`).join("")}
       <button class="btn pri blk" style="min-height:58px;font-size:20px;margin-top:10px" data-act="selfDone">${I("check")}He terminado</button>`;
     d.scrollTop = 0;
@@ -488,7 +494,7 @@
   A.selfPick = d => { U.selfStu = d.s; selfDraw(); };
   A.selfSet = d => { const e = curE(); e.self[U.selfStu][d.r] = +d.k; EF.save(); selfDraw(); };
   A.selfDone = () => { U.selfStu = null; EF.whistle(); selfDraw(); };
-  A.selfExit = () => { const d = document.querySelector(".self-mode"); if (d) d.remove(); U.evMode = "resultados"; EF.rerender(); };
+  A.selfExit = () => EF.guard("Terminar la autoevaluación", () => { const d = document.querySelector(".self-mode"); if (d) d.remove(); EF.selfFlag(""); U.evMode = "resultados"; EF.go("evaluar/evaluaciones/" + U.evId); });
 
   /* ================= PDF de instrumentos y evaluaciones ================= */
   const PCSS = `@page{size:A4;margin:14mm}#print-root{font-family:Barlow,Arial,sans-serif;color:#18322A;font-size:10.5pt}
@@ -585,7 +591,7 @@
     const c = EF.activeClass(), s = d.s ? EF.stu(c, d.s) : null;
     U.obsNew = { stuId: d.s, cats: [], crit: "", audio: null };
     const crit = EF_CURR.criterios(EF.region(), c.curso || 1);
-    EF.sheet(s ? s.name : "Toda la clase", `${s && s.med ? `<p class="sm" style="color:var(--rojo)">${I("alert", "alert-ico")} ${h(s.med)}</p>` : ""}
+    EF.sheet(s ? s.name : "Toda la clase", `${s && (s.med || s.alerg) ? `<details class="med-d"><summary>${I("alert", "alert-ico")} Aviso de salud</summary><p class="sm">${h([s.med, s.alerg ? "Alergias: " + s.alerg : ""].filter(Boolean).join(". "))}</p></details>` : ""}
       <div class="chips">${OBS.map(o => `<button class="chip" data-act="obsCat" data-v="${h(o[0])}" aria-pressed="false" style="${o[1] > 0 ? "border-color:#9CCBB1" : o[1] < 0 ? "border-color:#E7B7B2" : ""}">${o[1] > 0 ? "+ " : o[1] < 0 ? "− " : ""}${h(o[0])}</button>`).join("")}</div>
       <label class="f" style="margin-top:12px"><span>Criterio relacionado (opcional)</span><select class="in" id="ob-c"><option value="">Ninguno</option>${crit.map(x => `<option value="${x.id}">${x.id} · ${h(x.brief)}</option>`).join("")}</select></label>
       <label class="f"><span>Nota</span><input class="in" id="ob-n" placeholder="Opcional"></label>
@@ -628,7 +634,7 @@
       await a.play(); EF.toast("Reproduciendo nota de voz");
     } catch (e) { EF.toast("No se pudo reproducir el audio"); }
   };
-  A.obsDel = d => { const o = S().obs.find(x => x.id === d.id); if (o && o.audio) EF.idb.del(o.id).catch(() => { }); S().obs = S().obs.filter(x => x.id !== d.id); EF.save(); EF.rerender(); };
+  A.obsDel = d => EF.dropUndo("obs", d.id, "Anotación borrada");
 
   /* ================= PRUEBAS FÍSICAS ================= */
   const TPRE = [["Batería ALPHA-Fitness (4 pruebas con baremo)", "", true, "alpha"], ["Course Navette", "periodos", true], ["Velocidad 30 m", "s", false], ["Salto horizontal a pies juntos", "cm", true], ["Flexibilidad (sit and reach)", "cm", true], ["Abdominales en 30 s", "rep.", true], ["Lanzamiento de balón medicinal", "m", true], ["Agilidad 4×10 m", "s", false], ["Carrera de 600 m", "s", false]];
@@ -705,7 +711,7 @@
       });
     });
     const sorted = [...codes].sort((a, b) => a.localeCompare(b, "es", { numeric: true }));
-    return { codes: sorted, val: (sid, code) => { const x = (out[sid] || {})[code]; return x ? x.sum / x.w : null; } };
+    return { codes: sorted, val: (sid, code) => { const x = (out[sid] || {})[code]; return x ? EF.round2(x.sum / x.w) : null; } };
   };
   function notasCrit() {
     const need = EF.needClass(); if (need) return `<div class="panel">${need}</div>`;
@@ -723,7 +729,7 @@
   A.csvCrit = () => {
     const c = EF.activeClass(), G = EF.critGrades(c);
     const rows = [["Alumno"].concat(G.codes, ["Nota final", "Calificación"])];
-    EF.sortStu(c).forEach(s => { const v = G.codes.map(k => G.val(s.id, k)); const f = v.filter(x => x != null); const fn = f.length ? f.reduce((a, b) => a + b, 0) / f.length : null; rows.push([s.name].concat(v.map(x => x == null ? "" : String(round1(x)).replace(".", ",")), [fn == null ? "" : String(round1(fn)).replace(".", ","), EF.qual(fn)])); });
+    EF.sortStu(c).forEach(s => { const v = G.codes.map(k => G.val(s.id, k)); const f = v.filter(x => x != null); const fn = f.length ? f.reduce((a, b) => a + b, 0) / f.length : null; rows.push([s.name].concat(v.map(x => x == null ? "" : EF.fmtNota(x)), [fn == null ? "" : EF.fmtNota(fn), EF.qual(fn)])); });
     const csv = "﻿" + rows.map(r => r.map(x => /[;"\n]/.test(x) ? `"${String(x).replace(/"/g, '""')}"` : x).join(";")).join("\r\n");
     EF.saveBlob(new Blob([csv], { type: "text/csv" }), EF.fname("Notas_por_criterio_" + c.name, "csv"));
   };

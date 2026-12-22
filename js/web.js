@@ -98,7 +98,7 @@
         <p>Usa la app de Android en el gimnasio y el ordenador para preparar con calma. Conecta tu cuenta de Google y lo que hagas en un sitio aparece en el otro. Tus datos se guardan en una carpeta privada de tu Google Drive.</p></div>
         <ul><li><b>Sin conexión.</b> En la pista funciona aunque no haya wifi.</li><li><b>Sin cuentas nuevas.</b> Basta con tu cuenta de Google.</li><li><b>Sin borrar nada.</b> Si cambias algo en los dos sitios, se juntan los cambios.</li></ul>
       </section>
-      <footer class="ld-end"><h2>Prepara tu próxima sesión</h2><button class="ld-btn" data-act="webEnter">Entrar en EFicaz</button><p>EFicaz ${h(EF.VERSION || "")}</p></footer>
+      <footer class="ld-end"><h2>Prepara tu próxima sesión</h2><button class="ld-btn" data-act="webEnter">Entrar en EFicaz</button><p>EFicaz ${h(EF.VERSION || "")} · <a href="privacidad.html" style="color:inherit">Política de privacidad</a></p></footer>
     </div>`;
   }
   const KEY = "efz_in";

@@ -6,7 +6,7 @@
   const U = EF.ui;
   const EVT = [["excursion", "Excursión", "#2457A6"], ["festivo", "Festivo", "#C23B2E"], ["evaluacion", "Evaluación", "#B8860B"], ["reunion", "Reunión", "#6E4AA8"], ["competicion", "Competición", "#1E7A4F"], ["otro", "Otro", "#7D8C85"]];
   const evt = t => EVT.find(e => e[0] === t) || EVT[5];
-  const sesKey = (day, slotId) => day + "|" + slotId;
+  const sesKey = EF.sesKey;
   const sesOf = (day, sl) => {
     const s = S().sessions[sesKey(day, sl.id)] || {};
     const cid = s.classId !== undefined ? s.classId : (S().settings.horario[dow(day)] || {})[sl.id];
@@ -23,16 +23,17 @@
 
   /* ================= SEMANA ================= */
   function semana() {
-    U.day = U.day || iso();
+    const hoy = EF.workDay();
+    U.day = U.day || hoy;
     const wk = monday(U.day), today = iso();
     const fin = addDays(wk, 4);
     const evs = S().events.filter(e => e.date >= wk && e.date <= fin);
-    const view = U.wkView || "dia";
+    const view = U.wkView || (window.matchMedia && matchMedia("(min-width: 1000px)").matches ? "semana" : "dia");
     let out = (EF.syncCard ? EF.syncCard() : "") + `<div class="week-nav"><button class="ibtn" data-act="wkMove" data-n="-7" aria-label="Semana anterior">${I("left")}</button>
       <h3>${fmtCorto(wk)} – ${fmtCorto(fin)}</h3>
       <button class="ibtn" data-act="wkMove" data-n="7" aria-label="Semana siguiente">${I("right")}</button></div>
       <div class="row" style="margin-bottom:10px"><div class="seg">${[["dia", "Día"], ["semana", "Semana"]].map(v => `<button data-act="wkView" data-v="${v[0]}" aria-pressed="${view === v[0]}">${v[1]}</button>`).join("")}</div>
-      <div class="grow"></div><button class="btn sm ghost" data-act="planCopyWeek" title="Copia títulos y juegos de la semana anterior en los tramos vacíos">${I("copy")}Copiar semana anterior</button>${U.day !== today ? `<button class="btn sm" data-act="wkToday">Hoy</button>` : ""}</div>`;
+      <div class="grow"></div><button class="btn sm ghost" data-act="planCopyWeek" title="Copia títulos y juegos de la semana anterior en los tramos vacíos">${I("copy")}Copiar semana anterior</button>${U.day !== hoy ? `<button class="btn sm" data-act="wkToday">${hoy === today ? "Hoy" : "Próximo lunes"}</button>` : ""}</div>`;
     if (!S().classes.length && !Object.keys(S().sessions).length) {
       out += `<div class="panel"><h3>Empieza en tres pasos</h3><ol class="sm" style="margin:8px 0 12px;padding-left:20px"><li>Crea tus clases con su alumnado.</li><li>Indica tu horario: qué clase tienes en cada tramo.</li><li>Planifica las sesiones o rellénalas con una SdA.</li></ol>
       <div class="row"><button class="btn pri" data-act="go" data-to="clases/lista">Crear clases</button><button class="btn" data-act="go" data-to="mas/horario">Configurar horario</button></div></div>`;
@@ -59,8 +60,8 @@
     return out;
   }
   function semanaTabla(wk, evs) {
-    const days = [0, 1, 2, 3, 4].map(i => addDays(wk, i));
-    let t = `<div class="panel tbl-wrap"><table class="wk-table"><thead><tr><th style="width:52px"></th>${days.map((d, i) => `<th>${DIAS3[i + 1]} ${EF.parse(d).getDate()}</th>`).join("")}</tr></thead><tbody>`;
+    const days = [0, 1, 2, 3, 4].map(i => addDays(wk, i)), fest = EF.festSet();
+    let t = `<div class="panel tbl-wrap"><table class="wk-table"><thead><tr><th style="width:52px"></th>${days.map((d, i) => `<th>${DIAS3[i + 1]} ${EF.parse(d).getDate()}${fest.has(d) ? `<small class="wk-fest">festivo</small>` : ""}</th>`).join("")}</tr></thead><tbody>`;
     t += S().settings.slots.map(sl => `<tr><td class="xs mut">${sl.start}</td>${days.map(d => {
       if (sl.recreo) return `<td class="xs mut">${h(sl.label || "Recreo")}</td>`;
       const { s, c } = sesOf(d, sl);
@@ -72,7 +73,7 @@
   }
   A.wkMove = d => { U.day = addDays(U.day || iso(), +d.n); EF.rerender(); };
   A.wkDay = d => { U.day = d.d; EF.rerender(); };
-  A.wkToday = () => { U.day = iso(); EF.rerender(); };
+  A.wkToday = () => { U.day = EF.workDay(); EF.rerender(); };
   A.wkView = d => { U.wkView = d.v; EF.rerender(); };
 
   /* ---------- hoja de sesión ---------- */
@@ -116,7 +117,7 @@
     EF.save(); EF.closeSheet(); EF.toast("Sesión guardada"); EF.rerender();
   };
   A.sesGameDel = d => { sesRead(); U.ses.data.games.splice(+d.i, 1); sesSheet(); };
-  A.sesClear = () => { delete S().sessions[U.ses.key]; EF.save(); EF.closeSheet(); EF.rerender(); };
+  A.sesClear = () => { const k = U.ses.key, x = S().sessions[k]; delete S().sessions[k]; EF.save(); EF.closeSheet(); EF.rerender(); if (x) EF.toastUndo("Sesión vaciada", () => { S().sessions[k] = x; }); };
   A.sesAtt = () => { sesRead(); U.classId = U.ses.data.classId || U.classId; U.attDay = U.ses.day; EF.closeSheet(); EF.go("clases/asistencia"); };
   A.sesEval = () => { sesRead(); U.classId = U.ses.data.classId || U.classId; EF.closeSheet(); EF.go("evaluar/registro"); };
   A.sesProj = () => { sesRead(); const s = U.ses.data; EF.projector({ title: s.title, games: s.games, classId: s.classId, sdaId: s.sdaId, sdaN: s.sdaN, day: U.ses.day }); };
@@ -310,7 +311,7 @@
   A.sdaCrit = d => { const a = sdaCur(); a.crits = a.crits.includes(d.id) ? a.crits.filter(x => x !== d.id) : a.crits.concat(d.id).sort(); EF.save(); EF.rerender(); };
   A.sdaProj = d => { const a = sdaCur(), i = +d.i, ss = a.sessions[i]; EF.projector({ title: ss.title.replace(/^\d+\.\s*/, ""), games: ss.games, classId: a.classIds[0] || (EF.activeClass() || {}).id, sdaId: a.id, sdaN: i + 1, day: EF.iso() }); };
   A.sdaSesAdd = () => { const a = sdaCur(); a.sessions.push({ title: "Sesión " + (a.sessions.length + 1), games: [] }); EF.save(); EF.rerender(); };
-  A.sdaSesDel = d => { if (EF.sdaSesRemoved) EF.sdaSesRemoved(sdaCur(), +d.i); sdaCur().sessions.splice(+d.i, 1); EF.save(); EF.rerender(); };
+  A.sdaSesDel = d => { const a = sdaCur(), id = a.id, antes = JSON.stringify(a), i = +d.i; if (EF.sdaSesRemoved) EF.sdaSesRemoved(a, i); a.sessions.splice(i, 1); EF.save(); EF.rerender(); EF.toastUndo("Sesión borrada", () => { const L = S().sdas, k = L.findIndex(x => x.id === id); if (k >= 0) L[k] = JSON.parse(antes); }); };
   A.sdaSesT = (d, el) => { sdaCur().sessions[+d.i].title = el.value; EF.save(); };
   A.sdaGameDel = d => { sdaCur().sessions[+d.i].games.splice(+d.j, 1); EF.save(); EF.rerender(); };
   A.sdaDel = () => delSdas([U.sdaId]);
@@ -325,9 +326,9 @@
     out += `<div class="panel"><div class="head"><h3>Mi horario semanal</h3></div><p class="mut sm">Indica qué clase tienes en cada tramo. La agenda y los recordatorios se rellenan solos.</p>
       <div class="days">${[1, 2, 3, 4, 5].map(i => `<button data-act="hDay" data-d="${i}" aria-pressed="${i === U.hDay}"><span>${DIAS3[i]}</span><b>${DIAS[i][0]}</b></button>`).join("")}</div>
       ${st.slots.map(sl => sl.recreo ? `<div class="slot recreo"><div class="hr2">${sl.start}</div><div class="ses vacia">${h(sl.label || "Recreo")}</div></div>` :
-        `<div class="slot" style="align-items:center"><div class="hr2">${sl.start}<small>${sl.end}</small></div><select class="in" data-ch="hSet" data-s="${sl.id}">${cOpts((st.horario[U.hDay] || {})[sl.id])}</select></div>`).join("")}</div>
+        `<div class="slot" style="align-items:center"><div class="hr2">${sl.start}<small>${sl.end}</small></div><select class="in" data-ch="hSet" data-s="${sl.id}" aria-label="Clase de ${sl.start} a ${sl.end}">${cOpts((st.horario[U.hDay] || {})[sl.id])}</select></div>`).join("")}</div>
       <div class="panel"><div class="head"><h3>Tramos horarios</h3><button class="btn sm" data-act="slotAdd">${I("plus")}Tramo</button></div>
-      ${st.slots.map((sl, i) => `<div class="row nw" style="margin-bottom:8px"><input class="in" style="width:92px" type="time" value="${sl.start}" data-ch="slotSet" data-i="${i}" data-k="start" aria-label="Inicio"><input class="in" style="width:92px" type="time" value="${sl.end}" data-ch="slotSet" data-i="${i}" data-k="end" aria-label="Fin"><input class="in grow" value="${h(sl.label)}" data-ch="slotSet" data-i="${i}" data-k="label" aria-label="Nombre"><label class="check xs" title="Recreo"><input type="checkbox" ${sl.recreo ? "checked" : ""} data-ch="slotSet" data-i="${i}" data-k="recreo">R</label><button class="ibtn" data-act="slotDel" data-i="${i}" aria-label="Borrar tramo">${I("trash")}</button></div>`).join("")}
+      ${st.slots.map((sl, i) => `<div class="row nw slot-ed" style="margin-bottom:8px"><input class="in" style="width:92px" type="time" value="${sl.start}" data-ch="slotSet" data-i="${i}" data-k="start" aria-label="Inicio"><input class="in" style="width:92px" type="time" value="${sl.end}" data-ch="slotSet" data-i="${i}" data-k="end" aria-label="Fin"><input class="in grow" value="${h(sl.label)}" data-ch="slotSet" data-i="${i}" data-k="label" aria-label="Nombre"><label class="check xs" title="Recreo"><input type="checkbox" ${sl.recreo ? "checked" : ""} data-ch="slotSet" data-i="${i}" data-k="recreo">R</label><button class="ibtn" data-act="slotDel" data-i="${i}" aria-label="Borrar tramo">${I("trash")}</button></div>`).join("")}
       <p class="mut xs">Marca «R» en los tramos de recreo.</p></div>`;
     return out;
   }
@@ -351,14 +352,41 @@
     S().settings.slots.sort((a, b) => a.start.localeCompare(b.start));
     EF.save(); if (d.k !== "label") EF.rerender();
   };
-  A.slotAdd = () => { const L = S().settings.slots, last = L[L.length - 1]; L.push({ id: uid(), start: last ? last.end : "09:00", end: last ? last.end : "10:00", label: "Sesión " + (L.filter(s => !s.recreo).length + 1), recreo: false }); EF.save(); EF.rerender(); };
-  A.slotDel = d => { S().settings.slots.splice(+d.i, 1); EF.save(); EF.rerender(); };
+  A.slotAdd = () => { const L = S().settings.slots, last = L[L.length - 1], mn = t => { const [a, b] = String(t || "0:0").split(":").map(Number); return a * 60 + (b || 0); }, tx = m => { m = Math.min(m, 1439); return EF.pad(Math.floor(m / 60)) + ":" + EF.pad(m % 60); };
+    const ref = L.filter(s => !s.recreo).pop(), dur = ref && mn(ref.end) > mn(ref.start) ? mn(ref.end) - mn(ref.start) : 45, ini = last ? mn(last.end) : 540;
+    L.push({ id: uid(), start: tx(ini), end: tx(ini + dur), label: "Sesión " + (L.filter(s => !s.recreo).length + 1), recreo: false }); EF.save(); EF.rerender(); };
+  /* borrar un tramo: las sesiones que tenga se pueden pasar a otro */
+  const slotKeys = id => Object.keys(S().sessions).filter(k => EF.sesSplit(k)[1] === id);
+  A.slotDel = d => {
+    const L = S().settings.slots, sl = L[+d.i]; if (!sl) return;
+    const n = slotKeys(sl.id).length, H = S().settings.horario, enHor = Object.values(H).filter(x => x[sl.id]).length;
+    if (!n && !enHor) { L.splice(+d.i, 1); EF.save(); EF.rerender(); EF.toastUndo("Tramo borrado", () => { if (!L.includes(sl)) L.splice(Math.min(+d.i, L.length), 0, sl); }); return; }
+    U.slDel = sl.id;
+    const otros = L.filter(x => x.id !== sl.id && !x.recreo);
+    EF.sheet("Borrar el tramo " + sl.start + "–" + sl.end, `<p>${n ? `En la agenda hay <b>${n} ${n === 1 ? "sesión" : "sesiones"}</b> en este tramo` : "Este tramo está en tu horario"}${n && enHor ? ", y también está en tu horario semanal" : ""}. ¿Qué hago con ${n === 1 ? "ella" : n ? "ellas" : "él"}?</p>
+      <label class="f"><span>Pasar a</span><select class="in" id="sd-to">${otros.map(x => `<option value="${x.id}">${x.start}–${x.end} · ${h(x.label)}</option>`).join("")}<option value="">No pasarlas: borrarlas</option></select></label>
+      <p class="xs mut">Si en el tramo elegido ya hay una sesión ese día, se juntan las dos: no se pierde nada.</p>`, [{ label: "Cancelar", act: "closeSheet" }, { label: "Borrar tramo", act: "slotDelOk", cls: "dan fill" }]);
+  };
+  A.slotDelOk = () => {
+    const st = S().settings, id = U.slDel, to = EF.fieldVal("sd-to"), antes = JSON.stringify({ slots: st.slots, horario: st.horario, sessions: S().sessions });
+    const claseDe = (day, sid) => (st.horario[dow(day)] || {})[sid];
+    slotKeys(id).forEach(k => {
+      const x = S().sessions[k], day = EF.sesSplit(k)[0], k2 = sesKey(day, to); delete S().sessions[k]; if (!to) return;
+      const cid = x.classId !== undefined ? x.classId : claseDe(day, id), y = S().sessions[k2];
+      if (y) { y.title = [y.title, x.title].filter(Boolean).join(" + "); y.games = (y.games || []).concat(x.games || []); y.notes = [y.notes, x.notes].filter(Boolean).join("\n"); }
+      else { const nx = Object.assign({}, x); if (cid !== undefined && cid !== claseDe(day, to)) nx.classId = cid; S().sessions[k2] = nx; }
+    });
+    Object.values(st.horario).forEach(H => { if (H[id]) { if (to && !H[to]) H[to] = H[id]; delete H[id]; } });
+    st.slots = st.slots.filter(x => x.id !== id);
+    EF.closeSheet(); EF.save(); EF.rerender();
+    EF.toastUndo("Tramo borrado", () => { const a = JSON.parse(antes); st.slots = a.slots; st.horario = a.horario; S().sessions = a.sessions; });
+  };
   /* coloca las sesiones de una SdA en los tramos libres de una clase desde una fecha; devuelve cuántas y el día siguiente libre */
   EF.fillSda = (a, cid, from) => {
-    let n = 0, day = from, guard = 0, last = from;
+    let n = 0, day = from, guard = 0, last = from; const fest = EF.festSet();
     while (n < a.sessions.length && guard < 400) {
       const w = dow(day);
-      if (w <= 5) for (const sl of S().settings.slots) {
+      if (w <= 5 && !fest.has(day)) for (const sl of S().settings.slots) {
         if (n >= a.sessions.length) break;
         if (sl.recreo) continue;
         const k = sesKey(day, sl.id), cur = S().sessions[k] || {};
@@ -384,8 +412,8 @@
     if (n) { U.day = from; EF.go("agenda/semana"); }
   };
   A.planCopyWeek = () => {
-    const wk = monday(U.day || iso()); let n = 0;
-    for (let i = 0; i < 5; i++) for (const sl of S().settings.slots) {
+    const wk = monday(U.day || iso()), fest = EF.festSet(); let n = 0;
+    for (let i = 0; i < 5; i++) if (!fest.has(addDays(wk, i))) for (const sl of S().settings.slots) {
       const src = S().sessions[sesKey(addDays(wk, i - 7), sl.id)], k = sesKey(addDays(wk, i), sl.id), cur = S().sessions[k];
       if (src && (src.title || (src.games || []).length) && !(cur && (cur.title || (cur.games || []).length))) { S().sessions[k] = Object.assign({}, cur || {}, { title: src.title, games: (src.games || []).slice(), sdaId: src.sdaId, classId: src.classId }); delete S().sessions[k].done; n++; }
     }
@@ -411,6 +439,6 @@
   A.noteDone = d => { const n = note(d.id); n.done = !n.done; EF.save(); EF.rerender(); };
   A.notePin = d => { const n = note(d.id); n.pin = !n.pin; EF.save(); EF.rerender(); };
   A.noteColor = d => { const n = note(d.id); n.color = NCOL[(NCOL.indexOf(n.color) + 1) % NCOL.length]; EF.save(); EF.rerender(); };
-  A.noteDel = d => { const n = note(d.id); if (n && n.audio) EF.idb.del(n.id).catch(() => { }); S().notes = S().notes.filter(x => x.id !== d.id); EF.save(); EF.rerender(); };
+  A.noteDel = d => EF.dropUndo("notes", d.id, "Nota borrada");
   A.noteEdit = d => { const n = note(d.id); EF.ask("Nota de voz", "¿De qué trata?", n.text || "", v => { n.text = v.trim(); EF.save(); EF.rerender(); }); };
 })();

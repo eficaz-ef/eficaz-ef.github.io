@@ -127,6 +127,7 @@
           const raw = inst.rows.map(r => { if (inst.type === "anecdotico") { const A2 = ((ev.anec || {})[st.id] || []).filter(x => (x.row || inst.rows[0].id) === r.id); return A2.length ? `+${A2.filter(x => x.val > 0).length} / -${A2.filter(x => x.val < 0).length}` : ""; } return sc[r.id] == null ? "" : +sc[r.id]; });
           const notas = inst.type === "prueba" ? inst.rows.map(r => { const x = EF.rowGrade(ev, inst, r, st.id); return x == null ? "" : Math.round(x * 100) / 100; }) : [];
           const row = ws.addRow([st.name].concat(raw, notas, [g == null ? "" : Math.round(g * 100) / 100, EF.qual(g), ev.notes[st.id] || ""]));
+          const nN = 2 + raw.length + notas.length, aN = row.getCell(nN).address; row.getCell(nN).numFmt = "0.00"; row.getCell(nN + 1).value = { formula: qualF(aN), result: EF.qual(g) };
           row.eachCell(cc => { cc.border = border; });
         });
         ws.columns = [{ width: 26 }].concat(hdr.slice(1).map(() => ({ width: 14 })));

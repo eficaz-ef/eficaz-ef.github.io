@@ -269,7 +269,7 @@ window.EF_CURR_PRI = window.EF_CURR = (function () {
 
   const REG = {
     AND: { id: "AND", nombre: "Andalucía", norma: "Orden de 30 de mayo de 2023 (BOJA)", plataforma: "Séneca", literal: true, data: AND,
-      url: "" },
+      url: "https://www.juntadeandalucia.es/boja/2023/104/39" },
     MAD: { id: "MAD", nombre: "Comunidad de Madrid", norma: "Decreto 61/2022, de 13 de julio (BOCM 18/07/2022)", plataforma: "Raíces", literal: false, data: MAD,
       url: "https://www.bocm.es/boletin/CM_Orden_BOCM/2022/07/18/BOCM-20220718-1.PDF" },
     EXT: { id: "EXT", nombre: "Extremadura", norma: "Decreto 107/2022, de 28 de julio (DOE 05/08/2022)", plataforma: "Rayuela", literal: false, data: EXT,

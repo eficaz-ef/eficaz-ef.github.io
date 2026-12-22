@@ -152,7 +152,7 @@ window.EF_CURR_SEC = (function () {
   };
 
   const REG = {
-    AND: { id: "AND", nombre: "Andalucía", norma: "Decreto 102/2023 (ESO) y Decreto 103/2023 (Bachillerato), de 9 de mayo; Órdenes de 30 de mayo de 2023", plataforma: "Séneca", literal: true, data: DATA, url: "" },
+    AND: { id: "AND", nombre: "Andalucía", norma: "Decreto 102/2023 (ESO) y Decreto 103/2023 (Bachillerato), de 9 de mayo; Órdenes de 30 de mayo de 2023", plataforma: "Séneca", literal: true, data: DATA, url: "https://www.juntadeandalucia.es/eboja/2023/104/BOJA23-104-00289-9727-01_00284752.pdf" },
     MAD: { id: "MAD", nombre: "Comunidad de Madrid", norma: "Decreto 65/2022 (ESO) y Decreto 64/2022 (Bachillerato), de 20 de julio", plataforma: "Raíces", literal: true, data: DATA, url: "https://www.bocm.es/" },
     EXT: { id: "EXT", nombre: "Extremadura", norma: "Decreto 110/2022 (ESO) y Decreto 109/2022 (Bachillerato), de 22 de agosto", plataforma: "Rayuela", literal: true, data: DATA, url: "https://doe.juntaex.es/" },
     CLM: { id: "CLM", nombre: "Castilla-La Mancha", norma: "Decreto 82/2022 (ESO) y Decreto 83/2022 (Bachillerato), de 12 de julio", plataforma: "EducamosCLM", literal: true, data: DATA, url: "https://docm.jccm.es/" }

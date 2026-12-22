@@ -172,7 +172,7 @@
      tramos en el horario, se reparten en días fijos (L-X-V para 3). */
   function sessionDates(p) {
     const st = S().settings, H = st.horario || {}, cls = refClass(p), fixed = p.sesSem || (cls ? 0 : SES_DEF);
-    const fest = new Set(S().events.filter(e => e.type === "festivo").flatMap(e => { const out = []; let d = e.date; const end = e.end || e.date; let g = 0; while (d <= end && g < 60) { out.push(d); d = addDays(d, 1); g++; } return out; }));
+    const fest = EF.festSet();
     const perDay = w => fixed ? ([0, [1], [1, 4], [1, 3, 5], [1, 2, 4, 5], [1, 2, 3, 4, 5]][Math.min(5, fixed)].includes(w) ? 1 : 0) : st.slots.filter(sl => !sl.recreo && (H[w] || {})[sl.id] === cls).length;
     const out = []; let d = p.ini, g = 0;
     const T = TRI(p.y || yearStart());
@@ -404,7 +404,7 @@
   };
 
   /* ----- temporalización: trimestres, barras por SdA y calendario de sesiones ----- */
-  function festSet() { return new Set(S().events.filter(e => e.type === "festivo").flatMap(e => { const out = []; let d = e.date; const end = e.end || e.date; let g = 0; while (d <= end && g < 60) { out.push(d); d = addDays(d, 1); g++; } return out; })); }
+  function festSet() { return EF.festSet(); }
   function timelineSvg(p, sch, th, opts = {}) {
     if (!sch.units.length) return `<p class="mut sm">Añade SdAs para ver la temporalización.</p>`;
     const T = TRI(p.y || yearStart()), fest = festSet(), today = opts.doc ? "" : iso();

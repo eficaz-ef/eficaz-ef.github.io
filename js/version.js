@@ -3,9 +3,26 @@
 (function () {
   "use strict";
   window.EF = window.EF || {};
-  EF.VERSION = "2.5";
-  EF.BUILD = 17;
+  EF.VERSION = "2.7";
+  EF.BUILD = 19;
   EF.CHANGELOG = [
+    {
+      build: 19, version: "2.7", date: "2026-12-22", title: "Más segura, más clara y con curso nuevo",
+      items: [
+        ["cloud", "Tus datos, a salvo", "La sincronización ya no pierde lo que creas mientras trabaja, las copias incluyen las notas de voz y casi todo lo que borras se puede deshacer."],
+        ["chart", "Notas con dos decimales", "Un 4,96 se ve como 4,96 y la calificación siempre coincide con la nota. Si la cambias en el Excel, la calificación se actualiza sola."],
+        ["agenda", "Festivos de verdad", "Ni avisos ni sesiones en festivos, también en los de varios días."],
+        ["sparkle", "Empezar curso nuevo", "En Más › Copias: archiva el curso, pasa a tu alumnado de curso y empieza de cero sin perder tus juegos ni tus SdAs."],
+        ["alert", "Privacidad", "Bloqueo con PIN o huella, y los avisos de salud solo se ven al tocarlos."]
+      ]
+    },
+    {
+      build: 18, version: "2.6", date: "2026-12-21", title: "Lista para Google Play",
+      items: [
+        ["book", "Privacidad y fuentes", "Tienes la política de privacidad y las licencias en Más › Ajustes, y los enlaces a la norma oficial en Más › Currículo."],
+        ["sparkle", "Preparada para Android 16", "La app se adapta a las pantallas de borde a borde de las versiones nuevas de Android."]
+      ]
+    },
     {
       build: 17, version: "2.5", date: "2026-12-21", title: "Más retos y filtros al elegir juegos",
       items: [
